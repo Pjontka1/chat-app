@@ -1,11 +1,54 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
+}
+
+model User {
+  id           Int          @id @default(autoincrement())
+  username     String       @unique
+  email        String       @unique
+  passwordHash String
+  createdAt    DateTime     @default(now())
+  messages     Message[]
+  roomMembers  RoomMember[]
+}
+
+model Room {
+  id          Int          @id @default(autoincrement())
+  name        String
+  isPrivate   Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+  messages    Message[]
+  roomMembers RoomMember[]
+}
+
+enum Role {
+  MEMBER
+  OWNER
+}
+
+model RoomMember {
+  room     Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roomId   Int
+  userId   Int
+  role     Role     @default(MEMBER)
+  joinedAt DateTime @default(now())
+
+  @@id([userId, roomId])
+  @@index([roomId])
+}
+
+model Message {
+  id        Int      @id @default(autoincrement())
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  roomId    Int
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId    Int?
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([roomId, createdAt])
 }
 
 datasource db {
