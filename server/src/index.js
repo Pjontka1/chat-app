@@ -1,0 +1,32 @@
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import prisma from "./lib/prisma.js";
+
+const app = express();
+
+app.use(cors());
+app.use(cookieParser());
+app.use(express.json());
+
+app.get("/health", async (req, res) => {
+  try {
+    const count = await prisma.user.count();
+    res.status(200).json({
+      status: "ok",
+      message: "Database connection successful",
+      count,
+    });
+  } catch (error) {
+    console.error("Health check failed:", error);
+    res
+      .status(503)
+      .json({ status: "error", message: "Database connection failed" });
+  }
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`Server is running on port ${PORT}`);
+});
