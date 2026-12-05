@@ -28,6 +28,8 @@ const cookieOptions = {
   maxAge: jwtExpirationDays * 3600 * 24 * 1000,
 };
 
+const { maxAge, ...rest } = cookieOptions;
+const noMaxAgeCookieOptions = rest;
 const cookie = "token";
 
-export { signToken, verifyToken, cookieOptions, cookie };
+export { signToken, verifyToken, cookieOptions, cookie, noMaxAgeCookieOptions };

@@ -5,7 +5,13 @@ import { getDuplicatedField } from "../lib/prismaErrors.js";
 import { Prisma } from "../generated/prisma/client.ts";
 import prisma from "../lib/prisma.js";
 import bcrypt from "bcrypt";
-import { signToken, cookie, cookieOptions } from "../lib/jwt.js";
+import requireAuth from "../middleware/requireAuth.js";
+import {
+  signToken,
+  cookie,
+  cookieOptions,
+  noMaxAgeCookieOptions,
+} from "../lib/jwt.js";
 
 const router = Router();
 const rounds = Number(process.env.BCRYPT_ROUNDS) || 12;
@@ -101,6 +107,28 @@ router.post("/login", async (req, res) => {
   return res.status(200).json({
     user: rest,
   });
+});
+
+router.post("/logout", (req, res) => {
+  res.clearCookie(cookie, noMaxAgeCookieOptions);
+  res.status(204).end();
+});
+
+router.get("/me", requireAuth, async (req, res) => {
+  const userId = req.user.id;
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      username: true,
+      id: true,
+      email: true,
+      createdAt: true,
+    },
+  });
+  if (user === null) {
+    return res.status(401).json({ message: "No user in database!" });
+  }
+  return res.status(200).json({ user });
 });
 
 export default router;
