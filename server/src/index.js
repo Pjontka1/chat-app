@@ -3,12 +3,16 @@ import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import prisma from "./lib/prisma.js";
+import router from "./routes/auth.js";
 
 const app = express();
+const authRouter = router;
 
 app.use(cors());
 app.use(cookieParser());
 app.use(express.json());
+
+app.use("/auth", authRouter);
 
 app.get("/health", async (req, res) => {
   try {
