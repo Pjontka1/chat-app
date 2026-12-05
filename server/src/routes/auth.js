@@ -5,6 +5,7 @@ import { getDuplicatedField } from "../lib/prismaErrors.js";
 import { Prisma } from "../generated/prisma/client.ts";
 import prisma from "../lib/prisma.js";
 import bcrypt from "bcrypt";
+import { signToken, cookie, cookieOptions } from "../lib/jwt.js";
 
 const router = Router();
 const rounds = Number(process.env.BCRYPT_ROUNDS) || 12;
@@ -57,6 +58,49 @@ router.post("/register", async (req, res) => {
 
     throw err;
   }
+});
+
+router.post("/login", async (req, res) => {
+  const result = loginSchema.safeParse(req.body);
+  if (!result.success) {
+    const errorResponse = formatZodError(result.error);
+    return res.status(400).json(errorResponse);
+  }
+  const identificator = result.data.usernameOrEmail;
+  const where = identificator.includes("@")
+    ? { email: identificator }
+    : { username: identificator };
+
+  const user = await prisma.user.findUnique({
+    where: where,
+    select: {
+      id: true,
+      username: true,
+      email: true,
+      createdAt: true,
+      passwordHash: true,
+    },
+  });
+
+  if (user === null) {
+    return res.status(401).json({ message: "Invalid credentials!" });
+  }
+  const loginCheck = await bcrypt.compare(
+    result.data.password,
+    user.passwordHash,
+  );
+  if (!loginCheck) {
+    return res.status(401).json({ message: "Invalid credentials!" });
+  }
+  const token = signToken(user.id);
+
+  res.cookie(cookie, token, cookieOptions);
+
+  const { passwordHash, ...rest } = user;
+
+  return res.status(200).json({
+    user: rest,
+  });
 });
 
 export default router;
