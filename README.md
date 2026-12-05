@@ -7,7 +7,7 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 ## Roadmap
 
 - [x] Project setup, database schema, initial migration, health check
-- [ ] Authentication (register, login, logout, JWT in httpOnly cookie)
+- [x] Authentication (register, login, logout, JWT in httpOnly cookie)
 - [ ] Rooms REST API (create, list, join, message history)
 - [ ] Frontend: auth and rooms (React + Vite)
 - [ ] Real-time messaging (Socket.IO server and client)
@@ -20,11 +20,11 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 
 ## Tech stack
 
-| Layer    | Technology                                          |
-|----------|-----------------------------------------------------|
-| Backend  | Node.js, Express 5                                  |
-| Database | PostgreSQL, Prisma 7 (with `@prisma/adapter-pg`)    |
-| Planned  | Socket.IO, React (Vite), Zod, JWT, bcrypt, Vitest   |
+| Layer    | Technology                                        |
+| -------- | ------------------------------------------------- |
+| Backend  | Node.js, Express 5                                |
+| Database | PostgreSQL, Prisma 7 (with `@prisma/adapter-pg`)  |
+| Planned  | Socket.IO, React (Vite), Zod, JWT, bcrypt, Vitest |
 
 ## Project structure
 
@@ -83,23 +83,23 @@ The server runs on `http://localhost:3000` by default.
 
 ### Environment variables
 
-| Variable       | Description                              | Example                                                        |
-|----------------|------------------------------------------|----------------------------------------------------------------|
-| `PORT`         | Port of the API server                   | `3000`                                                         |
-| `CLIENT_URL`   | Frontend URL (used for CORS)             | `http://localhost:5173`                                        |
-| `DATABASE_URL` | PostgreSQL connection string             | `postgresql://USER:PASSWORD@localhost:5432/DB_NAME?schema=public` |
+| Variable       | Description                  | Example                                                           |
+| -------------- | ---------------------------- | ----------------------------------------------------------------- |
+| `PORT`         | Port of the API server       | `3000`                                                            |
+| `CLIENT_URL`   | Frontend URL (used for CORS) | `http://localhost:5173`                                           |
+| `DATABASE_URL` | PostgreSQL connection string | `postgresql://USER:PASSWORD@localhost:5432/DB_NAME?schema=public` |
 
 ### Scripts
 
-| Command         | Description                          |
-|-----------------|--------------------------------------|
-| `npm run dev`   | Start the server with nodemon        |
-| `npm start`     | Start the server with Node           |
+| Command       | Description                   |
+| ------------- | ----------------------------- |
+| `npm run dev` | Start the server with nodemon |
+| `npm start`   | Start the server with Node    |
 
 ## API
 
-| Method | Endpoint  | Description                                                                 |
-|--------|-----------|-----------------------------------------------------------------------------|
+| Method | Endpoint  | Description                                                                                                   |
+| ------ | --------- | ------------------------------------------------------------------------------------------------------------- |
 | GET    | `/health` | Checks the server and the database connection. Returns `200` when the database is reachable, `503` otherwise. |
 
 ## Database schema
@@ -148,11 +148,13 @@ erDiagram
 **Explicit `RoomMember` table with a composite primary key.** The many-to-many relation between users and rooms needs extra data (`role`, `joinedAt`), so it is modelled explicitly. The composite primary key `(userId, roomId)` prevents duplicate memberships at the database level.
 
 **Indexes chosen for actual queries.**
+
 - `RoomMember (userId, roomId)` (primary key): "is user X a member of room Y?" and "which rooms does user X belong to?"
 - `RoomMember (roomId)`: "who is in room Y?" (PostgreSQL does not index foreign keys automatically)
 - `Message (roomId, createdAt)`: fetching the latest messages of a room, used later for pagination
 
 **Referential actions (`onDelete`).**
+
 - Deleting a room deletes its memberships and messages (`Cascade`).
 - Deleting a user deletes their memberships (`Cascade`), but their messages stay in the chat history with no author (`SetNull`), so conversations remain readable for other users.
 
