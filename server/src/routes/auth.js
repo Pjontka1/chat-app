@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { registerSchema, loginSchema } from "../schemas/auth.js";
 import { formatZodError } from "../lib/validation.js";
+import prisma from "../lib/prisma.js";
+import bcrypt from "bcrypt";
 
 const router = Router();
 
@@ -10,8 +12,26 @@ router.post("/register", async (req, res) => {
     const errorResponse = formatZodError(result.error);
     return res.status(400).json(errorResponse);
   }
+  const password = result.data.password;
+  const hashed = await bcrypt.hash(
+    password,
+    Number(process.env.BCRYPT_ROUNDS) || 12,
+  );
+  const user = await prisma.user.create({
+    data: {
+      username: result.data.username,
+      email: result.data.email,
+      passwordHash: hashed,
+    },
+    select: {
+      id: true,
+      username: true,
+      email: true,
+      createdAt: true,
+    },
+  });
 
-  return res.status(200).json({ data: result.data });
+  return res.status(201).json({ user });
 });
 
 export default router;
