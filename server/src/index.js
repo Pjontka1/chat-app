@@ -6,6 +6,8 @@ import prisma from "./lib/prisma.js";
 import router from "./routes/auth.js";
 import notFound from "./middleware/notFound.js";
 import errorHandler from "./middleware/errorHandler.js";
+import roomsRouter from "./routes/rooms.js";
+import requireAuth from "./middleware/requireAuth.js";
 
 const app = express();
 const authRouter = router;
@@ -15,6 +17,8 @@ app.use(cookieParser());
 app.use(express.json());
 
 app.use("/auth", authRouter);
+
+app.use("/rooms", requireAuth, roomsRouter);
 
 app.get("/health", async (req, res) => {
   try {
