@@ -1,7 +1,10 @@
 import { Router } from "express";
-import { createRoomSchema } from "../schemas/rooms.js";
+import { createRoomSchema, roomIdParamsSchema } from "../schemas/rooms.js";
 import prisma from "../lib/prisma.js";
 import { formatZodError } from "../lib/validation.js";
+import HttpError from "../lib/errors.js";
+import findRoomMember from "../services/rooms.js";
+import { Prisma } from "../generated/prisma/client.ts";
 
 const roomsRouter = Router();
 const roomSelect = {
@@ -14,7 +17,10 @@ const roomSelect = {
 roomsRouter.post("/", async (req, res) => {
   const result = createRoomSchema.safeParse(req.body);
   if (!result.success) {
-    return res.status(400).json(formatZodError(result.error));
+    const errorResult = formatZodError(result.error);
+    const errorMessage = errorResult.message;
+    const error = errorResult.errors;
+    throw new HttpError(400, errorMessage, error);
   }
   const room = await prisma.room.create({
     data: {
@@ -65,6 +71,50 @@ roomsRouter.get("/", async (req, res) => {
     }),
   ]);
   res.status(200).json({ myRooms, publicRooms });
+});
+
+roomsRouter.post("/:id/join", async (req, res) => {
+  const result = roomIdParamsSchema.safeParse(req.params);
+  if (!result.success) {
+    const errorResult = formatZodError(result.error);
+    const errorMessage = errorResult.message;
+    const error = errorResult.errors;
+    throw new HttpError(400, errorMessage, error);
+  }
+  const roomId = result.data.id;
+  const userId = req.user.id;
+  const room = await prisma.room.findUnique({
+    where: {
+      id: roomId,
+    },
+    select: roomSelect,
+  });
+  if (!room) {
+    throw new HttpError(404, "Room not found");
+  }
+  if (room.isPrivate) {
+    throw new HttpError(403, "This room is private");
+  }
+  if ((await findRoomMember(userId, roomId)) !== null) {
+    throw new HttpError(409, "You are already a member of this room");
+  }
+  try {
+    await prisma.roomMember.create({
+      data: {
+        roomId: roomId,
+        userId: userId,
+        role: "MEMBER",
+      },
+    });
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      throw new HttpError(409, "You are already a member of this room");
+    } else throw err;
+  }
+  res.status(201).json({ room });
 });
 
 export default roomsRouter;
