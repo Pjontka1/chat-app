@@ -4,6 +4,8 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import prisma from "./lib/prisma.js";
 import router from "./routes/auth.js";
+import notFound from "./middleware/notFound.js";
+import errorHandler from "./middleware/errorHandler.js";
 
 const app = express();
 const authRouter = router;
@@ -30,7 +32,11 @@ app.get("/health", async (req, res) => {
   }
 });
 
+app.use(notFound);
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
 });
+
+app.use(errorHandler);
