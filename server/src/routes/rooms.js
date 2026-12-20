@@ -117,4 +117,54 @@ roomsRouter.post("/:id/join", async (req, res) => {
   res.status(201).json({ room });
 });
 
+roomsRouter.get("/:id/messages", async (req, res) => {
+  const result = roomIdParamsSchema.safeParse(req.params);
+  if (!result.success) {
+    const errorResult = formatZodError(result.error);
+    const errorMessage = errorResult.message;
+    const error = errorResult.errors;
+    throw new HttpError(400, errorMessage, error);
+  }
+  const roomId = result.data.id;
+  const userId = req.user.id;
+  const room = await prisma.room.findUnique({
+    where: {
+      id: roomId,
+    },
+    select: roomSelect,
+  });
+  if (!room) {
+    throw new HttpError(404, "Room not found");
+  }
+  if ((await findRoomMember(userId, roomId)) === null) {
+    throw new HttpError(403, "You are not a member of this room");
+  }
+
+  const messages = await prisma.message.findMany({
+    where: {
+      roomId: roomId,
+    },
+    orderBy: [
+      {
+        createdAt: "desc",
+      },
+      { id: "desc" },
+    ],
+    take: 50,
+    select: {
+      id: true,
+      content: true,
+      createdAt: true,
+      user: {
+        select: {
+          username: true,
+          id: true,
+        },
+      },
+    },
+  });
+  messages.reverse();
+  res.status(200).json({ messages });
+});
+
 export default roomsRouter;
