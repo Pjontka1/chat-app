@@ -2,13 +2,13 @@
 
 Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL and React.
 
-> **Status:** work in progress. Backend foundation, database schema and authentication are done; rooms and real-time messaging are next.
+> **Status:** work in progress. Backend foundation, database schema, authentication and the rooms REST API are done; the frontend and real-time messaging are next.
 
 ## Roadmap
 
 - [x] Project setup, database schema, initial migration, health check
 - [x] Authentication (register, login, logout, JWT in httpOnly cookie)
-- [ ] Rooms REST API (create, list, join, message history)
+- [x] Rooms REST API (create, list, join, message history) and global error handling
 - [ ] Frontend: auth and rooms (React + Vite)
 - [ ] Real-time messaging (Socket.IO server and client)
 - [ ] Security and validation (Zod, rate limiting, Helmet)
@@ -32,23 +32,32 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 
 ```
 server/
-    prisma/
-      schema.prisma        # database schema
-      migrations/          # migration history (SQL)
-    prisma.config.ts       # Prisma config (schema path, database URL)
-    src/
-      index.js             # app entry point
-      lib/
-        prisma.js          # single shared Prisma Client instance
-        jwt.js             # signing/verifying tokens, cookie name and options
-        validation.js      # formatting of Zod errors
-        prismaErrors.js    # helpers for Prisma error handling
-      schemas/auth.js      # Zod schemas (register, login)
-      routes/auth.js       # authentication routes
-      middleware/
-        requireAuth.js     # protects routes, sets req.user
-      socket/              # Socket.IO handlers (coming soon)
-  client/                  # React frontend (coming soon)
+  prisma/
+    schema.prisma          # database schema
+    migrations/            # migration history (SQL)
+  prisma.config.ts         # Prisma config (schema path, database URL)
+  src/
+    index.js               # app entry point, middleware and router order
+    lib/
+      prisma.js            # single shared Prisma Client instance
+      jwt.js               # signing/verifying tokens, cookie name and options
+      validation.js        # formatting of Zod errors
+      prismaErrors.js      # helpers for Prisma error handling
+      errors.js            # HttpError class (status, message, field errors)
+    schemas/
+      auth.js              # Zod schemas (register, login)
+      rooms.js             # Zod schemas (create room, room id param)
+    routes/
+      auth.js              # authentication routes
+      rooms.js             # rooms routes
+    services/
+      rooms.js             # room membership lookup, reused by routes (and later by sockets)
+    middleware/
+      requireAuth.js       # protects routes, sets req.user
+      notFound.js          # 404 for unknown routes
+      errorHandler.js      # global error handler, consistent JSON errors
+    socket/                # Socket.IO handlers (coming soon)
+client/                    # React frontend (coming soon)
 ```
 
 ## Getting started
@@ -71,6 +80,12 @@ Create a `.env` file based on `.env.example` and fill in your own database crede
 
 ```bash
 cp .env.example .env
+```
+
+Generate a random `JWT_SECRET` and paste it into `.env`:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 ```
 
 Run migrations and generate the Prisma Client:
@@ -109,15 +124,23 @@ The server runs on `http://localhost:3000` by default.
 
 ## API
 
-| Method | Endpoint         | Auth | Description                                                                                                                                         |
-| ------ | ---------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/health`        | no   | Checks the server and the database connection. Returns `200` when the database is reachable, `503` otherwise.                                       |
-| POST   | `/auth/register` | no   | Creates an account. Returns `201` with the user, `400` on invalid data, `409` if username or email is taken.                                        |
-| POST   | `/auth/login`    | no   | Logs in with username or email plus password. Sets the auth cookie. Returns `200` with the user, `400` on invalid data, `401` on wrong credentials. |
-| POST   | `/auth/logout`   | no   | Clears the auth cookie. Returns `204`.                                                                                                              |
-| GET    | `/auth/me`       | yes  | Returns the currently logged-in user. Returns `401` without a valid cookie.                                                                         |
+All `/rooms` endpoints require authentication (the auth cookie) and return `401` without it.
 
-## Request bodies:
+| Method | Endpoint              | Auth | Description                                                                                                                                                                |
+| ------ | --------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/health`             | no   | Checks the server and the database connection. Returns `200` when the database is reachable, `503` otherwise.                                                              |
+| POST   | `/auth/register`      | no   | Creates an account. Returns `201` with the user, `400` on invalid data, `409` if username or email is taken.                                                               |
+| POST   | `/auth/login`         | no   | Logs in with username or email plus password. Sets the auth cookie. Returns `200` with the user, `400` on invalid data, `401` on wrong credentials.                        |
+| POST   | `/auth/logout`        | no   | Clears the auth cookie. Returns `204`.                                                                                                                                     |
+| GET    | `/auth/me`            | yes  | Returns the currently logged-in user. Returns `401` without a valid cookie.                                                                                                |
+| POST   | `/rooms`              | yes  | Creates a room; the creator becomes its `OWNER`. Returns `201` with the room, `400` on invalid data.                                                                       |
+| GET    | `/rooms`              | yes  | Returns `200` with `myRooms` (rooms the user belongs to) and `publicRooms` (public rooms the user has not joined yet).                                                     |
+| POST   | `/rooms/:id/join`     | yes  | Joins a public room as `MEMBER`. Returns `201` with the room, `400` on an invalid id, `404` if the room does not exist, `403` if it is private, `409` if already a member. |
+| GET    | `/rooms/:id/messages` | yes  | Returns `200` with the last 50 messages, oldest first. `400` on an invalid id, `404` if the room does not exist, `403` if the user is not a member.                        |
+
+Any unknown route returns `404`, malformed JSON in a request body returns `400`, and unexpected server errors return `500` with a generic message.
+
+### Request bodies
 
 ```jsonc
 // POST /auth/register
@@ -125,9 +148,31 @@ The server runs on `http://localhost:3000` by default.
 
 // POST /auth/login (usernameOrEmail may contain either)
 { "usernameOrEmail": "ania", "password": "..." }
+
+// POST /rooms (isPrivate is optional, defaults to false)
+{ "name": "General", "isPrivate": false }
 ```
 
-Responses with a user never include the password hash and use the same shape everywhere: `{ "user": { "id", "username", "email", "createdAt" } }`. Errors use `{ "message": "...", "errors": { "field": ["..."] } }` (the `errors` part only appears for field-level validation and duplicate errors).
+### Response shapes
+
+```jsonc
+// user (never includes the password hash)
+{ "user": { "id": 1, "username": "ania", "email": "ania@example.com", "createdAt": "..." } }
+
+// room (same shape in every rooms endpoint)
+{ "room": { "id": 1, "name": "General", "isPrivate": false, "createdAt": "..." } }
+
+// GET /rooms
+{ "myRooms": [ /* rooms */ ], "publicRooms": [ /* rooms */ ] }
+
+// GET /rooms/:id/messages (user is null if the author's account was deleted)
+{ "messages": [ { "id": 1, "content": "Hi!", "createdAt": "...", "user": { "id": 1, "username": "ania" } } ] }
+
+// error
+{ "message": "Validation failed", "errors": { "name": ["Room name must be at least 3 characters long"] } }
+```
+
+Every error response has a `message`. Validation and conflict errors also include `errors`, an object mapping field names to lists of messages.
 
 ## Authentication
 
@@ -135,6 +180,23 @@ Responses with a user never include the password hash and use the same shape eve
 2. `login` finds the user by email (if the identifier contains `@`) or by username, compares the password with the stored hash, then signs a JWT and sends it in an httpOnly cookie named `token`.
 3. `requireAuth` middleware reads the cookie, verifies the token, converts the `sub` claim back to a numeric id and puts it in `req.user.id`. Any problem (missing, malformed, tampered or expired token) results in `401`.
 4. `logout` clears the cookie using the same options it was set with (minus `maxAge`), otherwise browsers may not remove it.
+
+## Rooms
+
+1. `POST /rooms` creates the room and the creator's `OWNER` membership in a single nested write, so both rows are saved in one transaction.
+2. `GET /rooms` runs two independent queries in parallel (`Promise.all`): rooms where the user has a membership, and public rooms where the user has none. Private rooms of other users never appear in either list.
+3. `POST /rooms/:id/join` validates the id, then checks in order: the room exists (`404`), it is public (`403`), the user is not already a member (`409`). Only then is the membership created.
+4. `GET /rooms/:id/messages` checks that the room exists (`404`) and that the user is a member (`403`), then returns the latest 50 messages.
+
+## Error handling
+
+- Routes throw an `HttpError` (status, message and optional field errors) instead of building error responses by hand.
+- `notFound` turns every unmatched route into an `HttpError` with status `404`.
+- `errorHandler` is registered last and turns every error into JSON:
+  - `HttpError`: its own status, message and `errors`,
+  - malformed JSON body (`entity.parse.failed` from `express.json()`): `400 Invalid JSON`,
+  - anything else: the full error is logged on the server, the client only gets `500 Internal server error`.
+- Express 5 forwards errors thrown in async route handlers to the error handler automatically, so routes do not need their own `try/catch` unless they handle a specific error.
 
 ## Database schema
 
@@ -194,7 +256,7 @@ erDiagram
 
 **Single Prisma Client instance.** Each client opens its own connection pool, so one shared instance is created in `src/lib/prisma.js` and imported everywhere.
 
-**Health check returns `503`.** When the database is unreachable the service is temporarily unavailable rather than broken, which is what `503 Service Unavailable` expresses. Hosting platforms use this endpoint to monitor the app.
+**Health check returns `503`.** When the database is unreachable the service is temporarily unavailable rather than broken, which is what `503 Service Unavailable` expresses. Hosting platforms use this endpoint to monitor the app. It handles its own error instead of going through the global `500` handler.
 
 **Least-privilege database user.** The app connects with a dedicated user that owns only the project database instead of the `postgres` superuser.
 
@@ -209,3 +271,27 @@ erDiagram
 **Identical error for unknown user and wrong password.** `/auth/login` answers `401 Invalid credentials!` in both cases, so the endpoint cannot be used to find out which usernames or emails exist.
 
 **Password hashing with bcrypt.** Passwords are hashed with a configurable cost factor (default 12) and the hash is never selected or returned except for the single comparison during login.
+
+**Room and membership created in one transaction.** A room without an owner would be inaccessible, so `POST /rooms` uses a Prisma nested write: if creating the membership fails, the room is not created either.
+
+**Membership check in a service.** "Is user X a member of room Y?" lives in `src/services/rooms.js` and does not depend on Express (`req`/`res`), so the same function will be reused by the Socket.IO handlers. It looks up the membership by the composite primary key, which is the fastest possible query.
+
+**`404` before `403`.** A missing room is reported as `404` and an existing room the user cannot access as `403`. This reveals that a room with a given id exists, which is acceptable here because IDs are not secret and every access is checked. Some services return `404` for private resources instead to hide their existence.
+
+**Privacy is checked before membership on join.** `join` is only meant for public rooms, so joining a private room is always `403`, even for its owner (who is already a member anyway).
+
+**Joining twice returns `409`, including under a race.** Two parallel join requests can both pass the "already a member?" check. The composite primary key rejects the second insert with Prisma error `P2002`, which is translated into the same `409` instead of a `500`.
+
+**Public rooms list excludes joined rooms.** `publicRooms` contains only rooms the user can still join, so every room appears in at most one of the two lists.
+
+**Latest messages first, then reversed.** `take: 50` takes rows from the start of the sorted result, so messages are sorted newest first (by `createdAt`, then `id` to break ties), limited to 50 and reversed before sending, so the client gets them in reading order.
+
+**Message authors are selected field by field.** The author relation is loaded with a nested `select` of `id` and `username` only, so the password hash and email are never sent with messages.
+
+**Room names without a character whitelist.** A room name is a label for humans, not an identifier, so it is only trimmed and limited to 3–20 characters. Spaces and non-Latin letters are allowed; React escapes the text when rendering it.
+
+**Strict boolean for `isPrivate`.** The field is validated as a real boolean, not coerced, because coercion would turn the string `"false"` into `true`.
+
+**Route params are validated.** `:id` arrives as a string, so it is coerced to a number and must be a positive integer; anything else returns `400` before any database query.
+
+**Generic `500` responses.** Unexpected errors are logged in full on the server, but the client only receives `Internal server error`, so database details, file paths and library versions are never leaked.
