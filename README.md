@@ -2,7 +2,7 @@
 
 Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL and React.
 
-> **Status:** work in progress. Backend foundation and database schema are done; authentication, rooms and real-time messaging are next.
+> **Status:** work in progress. Backend foundation, database schema and authentication are done; rooms and real-time messaging are next.
 
 ## Roadmap
 
@@ -20,18 +20,18 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 
 ## Tech stack
 
-| Layer          | Technology                                        |
-| -------------- | ------------------------------------------------- |
-| Backend        | Node.js, Express 5                                |
-| Database       | PostgreSQL, Prisma 7 (with `@prisma/adapter-pg`)  |
-| Authentication | JWT (`jsonwebtoken`), `bcrypt`, `cookie-parser`   |
-| Validation     | Zod                                               |
-| Planned        | Socket.IO, React (Vite), Zod, JWT, bcrypt, Vitest |
+| Layer          | Technology                                       |
+| -------------- | ------------------------------------------------ |
+| Backend        | Node.js, Express 5                               |
+| Database       | PostgreSQL, Prisma 7 (with `@prisma/adapter-pg`) |
+| Authentication | JWT (`jsonwebtoken`), `bcrypt`, `cookie-parser`  |
+| Validation     | Zod                                              |
+| Planned        | Socket.IO, React (Vite), Vitest                  |
 
 ## Project structure
 
 ```
-erver/
+server/
     prisma/
       schema.prisma        # database schema
       migrations/          # migration history (SQL)
@@ -62,7 +62,7 @@ erver/
 ### Setup
 
 ```bash
-git clone <https://github.com/Pjontka1/chat-app.git>
+git clone https://github.com/Pjontka1/chat-app.git
 cd chat-app/server
 npm install
 ```
@@ -199,14 +199,13 @@ erDiagram
 **Least-privilege database user.** The app connects with a dedicated user that owns only the project database instead of the `postgres` superuser.
 
 **JWT in an httpOnly cookie instead of `localStorage`.** JavaScript running in the browser cannot read an httpOnly cookie, so an XSS bug cannot steal the token directly. The cookie uses `sameSite: "lax"` and `secure` in production.
- 
-**Minimal token payload.** The token contains only the user id (`sub`), nothing sensitive, because a JWT payload is encoded, not encrypted. Everything else is loaded from the database when needed (`/auth/me`). Because `sub` is a string in the token, `requireAuth` converts it back to an integer and rejects anything that is not a valid id.
- 
-**One source of truth for the session lifetime.** `JWT_EXPIRES_IN` (days) is converted into both the token's `expiresIn` (seconds) and the cookie's `maxAge` (milliseconds) in a single module, so the cookie can never outlive the token or vice versa.
- 
-**Fail fast on configuration.** A missing or empty `JWT_SECRET`, or an invalid `JWT_EXPIRES_IN`, stops the server at startup instead of silently signing tokens with a weak or default secret.
- 
-**Identical error for unknown user and wrong password.** `/auth/login` answers `401 Invalid credentials!` in both cases, so the endpoint cannot be used to find out which usernames or emails exist.
- 
-**Password hashing with bcrypt.** Passwords are hashed with a configurable cost factor (default 12) and the hash is never selected or returned except for the single comparison during login.
 
+**Minimal token payload.** The token contains only the user id (`sub`), nothing sensitive, because a JWT payload is encoded, not encrypted. Everything else is loaded from the database when needed (`/auth/me`). Because `sub` is a string in the token, `requireAuth` converts it back to an integer and rejects anything that is not a valid id.
+
+**One source of truth for the session lifetime.** `JWT_EXPIRES_IN` (days) is converted into both the token's `expiresIn` (seconds) and the cookie's `maxAge` (milliseconds) in a single module, so the cookie can never outlive the token or vice versa.
+
+**Fail fast on configuration.** A missing or empty `JWT_SECRET`, or an invalid `JWT_EXPIRES_IN`, stops the server at startup instead of silently signing tokens with a weak or default secret.
+
+**Identical error for unknown user and wrong password.** `/auth/login` answers `401 Invalid credentials!` in both cases, so the endpoint cannot be used to find out which usernames or emails exist.
+
+**Password hashing with bcrypt.** Passwords are hashed with a configurable cost factor (default 12) and the hash is never selected or returned except for the single comparison during login.

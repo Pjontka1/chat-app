@@ -23,7 +23,7 @@ const verifyToken = (token) => {
 
 const cookieOptions = {
   httpOnly: true,
-  secure: nodeEnv === "production" ? true : false,
+  secure: nodeEnv === "production",
   sameSite: "lax",
   maxAge: jwtExpirationDays * 3600 * 24 * 1000,
 };
