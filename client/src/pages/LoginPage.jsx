@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useAuth } from "../context/AuthContext.jsx";
 import ApiError from "../api/ApiError.js";
 function LoginPage() {
@@ -11,7 +11,8 @@ function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const isDisabled = isSubmitting;
-
+  const location = useLocation();
+  const successMessage = location.state?.message;
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -21,7 +22,7 @@ function LoginPage() {
     } catch (err) {
       if (err instanceof ApiError) {
         setError({ message: err.message, errors: err.errors });
-      } else setError({ message: "Connection error!", errors: err.errors });
+      } else setError({ message: "Connection error!", errors: null });
     } finally {
       setIsSubmitting(false);
     }
@@ -62,6 +63,7 @@ function LoginPage() {
         </form>
         <Link to="/register">Register</Link>
       </div>
+      {successMessage && <p className="success"> {successMessage}</p>}
     </section>
   );
 }

@@ -1,10 +1,82 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { useAuth } from "../context/AuthContext.jsx";
+import ApiError from "../api/ApiError.js";
 function RegisterPage() {
+  const auth = useAuth();
+  const [registerForm, setRegisterForm] = useState({
+    username: "",
+    email: "",
+    password: "",
+  });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+  const isDisabled = isSubmitting;
+  const navigate = useNavigate();
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      await auth.register(registerForm);
+      navigate("/login", {
+        replace: true,
+        state: { message: "Account created, you can log in now" },
+      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError({ message: err.message, errors: err.errors });
+      } else setError({ message: "Connection error!", errors: null });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setRegisterForm({ ...registerForm, [name]: value });
+  };
+
   return (
-    <>
-      <section id="center">
-        <h1>Rejestracja</h1>
-      </section>
-    </>
+    <section id="center">
+      <p>{error?.message}</p>
+      <div className="Register-card">
+        <form noValidate onSubmit={handleSubmit}>
+          <h1>Register</h1>
+          <input
+            className="input"
+            value={registerForm.username}
+            type={"text"}
+            name="username"
+            placeholder="Enter username "
+            onChange={handleChange}
+          ></input>
+          <p>{error?.errors?.username?.[0]}</p>
+          <input
+            className="input"
+            value={registerForm.email}
+            type={"email"}
+            name="email"
+            placeholder="Enter email"
+            onChange={handleChange}
+          ></input>
+          <p>{error?.errors?.email?.[0]}</p>
+          <input
+            className="input"
+            value={registerForm.password}
+            name="password"
+            type={"password"}
+            placeholder="Enter your password"
+            onChange={handleChange}
+          ></input>
+          <p>{error?.errors?.password?.[0]}</p>
+          <button disabled={isDisabled} className="submit-bttn" type="submit">
+            {isDisabled ? "Registering..." : "Register"}
+          </button>
+        </form>
+        <Link to="/login">You already have an account? Log in</Link>
+      </div>
+    </section>
   );
 }
 export default RegisterPage;
