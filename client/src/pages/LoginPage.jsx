@@ -39,21 +39,25 @@ function LoginPage() {
       <div className="Login-card">
         <form onSubmit={handleSubmit}>
           <h1>Login</h1>
+          <label htmlFor="login-username">Username or email</label>
           <input
             className="input"
             value={loginForm.usernameOrEmail}
             type={"text"}
+            id="login-username"
             name="usernameOrEmail"
-            placeholder="Enter username or email"
+            autoComplete="username"
             onChange={handleChange}
           ></input>
           <p>{error?.errors?.usernameOrEmail?.[0]}</p>
+          <label htmlFor="login-password">Password</label>
           <input
             className="input"
             value={loginForm.password}
+            id="login-password"
             name="password"
             type={"password"}
-            placeholder="Enter your password"
+            autoComplete="current-password"
             onChange={handleChange}
           ></input>
           <p>{error?.errors?.password?.[0]}</p>

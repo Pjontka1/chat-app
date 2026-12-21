@@ -43,30 +43,36 @@ function RegisterPage() {
       <div className="Register-card">
         <form noValidate onSubmit={handleSubmit}>
           <h1>Register</h1>
+          <label htmlFor="reg-username">Username</label>
           <input
             className="input"
             value={registerForm.username}
             type={"text"}
+            id="reg-username"
             name="username"
-            placeholder="Enter username "
+            autoComplete="username"
             onChange={handleChange}
           ></input>
           <p>{error?.errors?.username?.[0]}</p>
+          <label htmlFor="reg-email">Email</label>
           <input
             className="input"
             value={registerForm.email}
             type={"email"}
+            id="reg-email"
             name="email"
-            placeholder="Enter email"
+            autoComplete="email"
             onChange={handleChange}
           ></input>
           <p>{error?.errors?.email?.[0]}</p>
+          <label htmlFor="reg-password">Password</label>
           <input
             className="input"
             value={registerForm.password}
+            id="reg-password"
             name="password"
             type={"password"}
-            placeholder="Enter your password"
+            autoComplete="new-password"
             onChange={handleChange}
           ></input>
           <p>{error?.errors?.password?.[0]}</p>
