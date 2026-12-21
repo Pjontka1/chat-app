@@ -1,10 +1,68 @@
+import { useState } from "react";
+import { Link } from "react-router";
+import { useAuth } from "../context/AuthContext.jsx";
+import ApiError from "../api/ApiError.js";
 function LoginPage() {
+  const auth = useAuth();
+  const [loginForm, setLoginForm] = useState({
+    usernameOrEmail: "",
+    password: "",
+  });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+  const isDisabled = isSubmitting;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      await auth.login(loginForm);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError({ message: err.message, errors: err.errors });
+      } else setError({ message: "Connection error!", errors: err.errors });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setLoginForm({ ...loginForm, [name]: value });
+  };
+
   return (
-    <>
-      <section id="center">
-        <h1>Logowanie</h1>
-      </section>
-    </>
+    <section id="center">
+      <p>{error?.message}</p>
+      <div className="Login-card">
+        <form onSubmit={handleSubmit}>
+          <h1>Login</h1>
+          <input
+            className="input"
+            value={loginForm.usernameOrEmail}
+            type={"text"}
+            name="usernameOrEmail"
+            placeholder="Enter username or email"
+            onChange={handleChange}
+          ></input>
+          <p>{error?.errors?.usernameOrEmail?.[0]}</p>
+          <input
+            className="input"
+            value={loginForm.password}
+            name="password"
+            type={"password"}
+            placeholder="Enter your password"
+            onChange={handleChange}
+          ></input>
+          <p>{error?.errors?.password?.[0]}</p>
+          <button disabled={isDisabled} className="submit-bttn" type="submit">
+            {isDisabled ? "Logging in..." : "Login"}
+          </button>
+        </form>
+        <Link to="/register">Register</Link>
+      </div>
+    </section>
   );
 }
 export default LoginPage;
