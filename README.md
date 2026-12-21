@@ -2,14 +2,15 @@
 
 Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL and React.
 
-> **Status:** work in progress. Backend foundation, database schema, authentication and the rooms REST API are done; the frontend and real-time messaging are next.
+> **Status:** work in progress. Backend foundation, database schema, authentication, the rooms REST API and the React auth UI are done; rooms UI and real-time messaging are next.
 
 ## Roadmap
 
 - [x] Project setup, database schema, initial migration, health check
 - [x] Authentication (register, login, logout, JWT in httpOnly cookie)
 - [x] Rooms REST API (create, list, join, message history) and global error handling
-- [ ] Frontend: auth and rooms (React + Vite)
+- [x] Frontend auth (React + Vite): session context, route guards, login/register/logout
+- [ ] Frontend rooms UI (list, create, join, message history)
 - [ ] Real-time messaging (Socket.IO server and client)
 - [ ] Security and validation (Zod, rate limiting, Helmet)
 - [ ] Cursor-based pagination of message history
@@ -26,7 +27,8 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 | Database       | PostgreSQL, Prisma 7 (with `@prisma/adapter-pg`) |
 | Authentication | JWT (`jsonwebtoken`), `bcrypt`, `cookie-parser`  |
 | Validation     | Zod                                              |
-| Planned        | Socket.IO, React (Vite), Vitest                  |
+| Frontend       | React (Vite), React Router                       |
+| Planned        | Socket.IO, Vitest                                |
 
 ## Project structure
 
@@ -57,7 +59,24 @@ server/
       notFound.js          # 404 for unknown routes
       errorHandler.js      # global error handler, consistent JSON errors
     socket/                # Socket.IO handlers (coming soon)
-client/                    # React frontend (coming soon)
+client/
+  .env.example             # VITE_API_URL
+  src/
+    api/
+      ApiError.js          # client error class (status, message, field errors)
+      client.js            # shared fetch wrapper (credentials, JSON, ApiError)
+      auth.js              # login, register, logout, getMe
+    context/
+      AuthContext.jsx      # session state, hydration via /auth/me, useAuth
+    components/
+      ProtectedRoute.jsx   # redirects guests to /login
+      GuestRoute.jsx       # redirects authenticated users to /
+    pages/
+      LoginPage.jsx
+      RegisterPage.jsx
+      ChatPage.jsx         # placeholder welcome + logout (rooms UI later)
+    App.jsx                # route tree with layout guards
+    main.jsx               # BrowserRouter + AuthProvider
 ```
 
 ## Getting started
@@ -68,7 +87,7 @@ client/                    # React frontend (coming soon)
 - PostgreSQL running locally (default port `5432`)
 - A database and a user with the `CREATEDB` privilege (needed by `prisma migrate dev` for the shadow database)
 
-### Setup
+### Setup (server)
 
 ```bash
 git clone https://github.com/Pjontka1/chat-app.git
@@ -88,6 +107,8 @@ Generate a random `JWT_SECRET` and paste it into `.env`:
 node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 ```
 
+Make sure `CLIENT_URL` matches the Vite origin (default `http://localhost:5173`). CORS uses this exact value with `credentials: true`.
+
 Run migrations and generate the Prisma Client:
 
 ```bash
@@ -103,24 +124,64 @@ npm run dev
 
 The server runs on `http://localhost:3000` by default.
 
+### Setup (client)
+
+In a second terminal:
+
+```bash
+cd chat-app/client
+npm install
+cp .env.example .env
+```
+
+`.env` must set `VITE_API_URL` to the API origin (default `http://localhost:3000`). The client fails fast at startup if this variable is missing or empty.
+
+Start Vite:
+
+```bash
+npm run dev
+```
+
+Open `http://localhost:5173`. Keep both processes running while developing.
+
 ### Environment variables
 
-| Variable         | Description                                                     | Example                                                           |
-| ---------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `PORT`           | Port of the API server                                          | `3000`                                                            |
-| `CLIENT_URL`     | Frontend URL (will be used for CORS once the frontend is added) | `http://localhost:5173`                                           |
-| `DATABASE_URL`   | PostgreSQL connection string                                    | `postgresql://USER:PASSWORD@localhost:5432/DB_NAME?schema=public` |
-| `JWT_SECRET`     | Secret used to sign tokens. Long and random, never committed    | (generated, see above)                                            |
-| `JWT_EXPIRES_IN` | Token and cookie lifetime **in days**                           | `7`                                                               |
-| `NODE_ENV`       | `production` enables the `secure` flag on the cookie            | `development`                                                     |
-| `BCRYPT_ROUNDS`  | Optional. Cost factor for password hashing (default `12`)       | `12`                                                              |
+#### Server (`server/.env`)
+
+| Variable         | Description                                                  | Example                                                           |
+| ---------------- | ------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `PORT`           | Port of the API server                                       | `3000`                                                            |
+| `CLIENT_URL`     | Frontend origin allowed by CORS (must match the Vite URL)    | `http://localhost:5173`                                           |
+| `DATABASE_URL`   | PostgreSQL connection string                                 | `postgresql://USER:PASSWORD@localhost:5432/DB_NAME?schema=public` |
+| `JWT_SECRET`     | Secret used to sign tokens. Long and random, never committed | (generated, see above)                                            |
+| `JWT_EXPIRES_IN` | Token and cookie lifetime **in days**                        | `7`                                                               |
+| `NODE_ENV`       | `production` enables the `secure` flag on the cookie         | `development`                                                     |
+| `BCRYPT_ROUNDS`  | Optional. Cost factor for password hashing (default `12`)    | `12`                                                              |
+
+#### Client (`client/.env`)
+
+| Variable       | Description                                      | Example                 |
+| -------------- | ------------------------------------------------ | ----------------------- |
+| `VITE_API_URL` | API origin used by `fetch` (no trailing slash)   | `http://localhost:3000` |
+
+Vite only exposes variables prefixed with `VITE_` to the browser bundle.
 
 ### Scripts
+
+#### Server (`server/`)
 
 | Command       | Description                   |
 | ------------- | ----------------------------- |
 | `npm run dev` | Start the server with nodemon |
 | `npm start`   | Start the server with Node    |
+
+#### Client (`client/`)
+
+| Command         | Description                         |
+| --------------- | ----------------------------------- |
+| `npm run dev`   | Start Vite on `http://localhost:5173` |
+| `npm run build` | Production build into `dist/`       |
+| `npm run preview` | Serve the production build locally |
 
 ## API
 
@@ -181,6 +242,13 @@ Every error response has a `message`. Validation and conflict errors also includ
 3. `requireAuth` middleware reads the cookie, verifies the token, converts the `sub` claim back to a numeric id and puts it in `req.user.id`. Any problem (missing, malformed, tampered or expired token) results in `401`.
 4. `logout` clears the cookie using the same options it was set with (minus `maxAge`), otherwise browsers may not remove it.
 
+### Frontend session flow
+
+1. On load, `AuthProvider` calls `GET /auth/me` with `credentials: "include"`. While that request is in flight, `loading` is `true` and route guards show a loading state instead of redirecting.
+2. `401` from `/auth/me` means a guest: `user` stays `null`. Other errors are logged; the app does not crash.
+3. `login` / `register` / `logout` go through `api/auth.js` → `apiFetch`. Successful login sets `user` in context; register does not (the user is sent to `/login` with a success message in navigation `state`). Logout clears `user`; `ProtectedRoute` then sends the browser to `/login`.
+4. `ProtectedRoute` wraps `/` (chat placeholder). `GuestRoute` wraps `/login` and `/register`. Neither page calls `navigate` after login or logout; the guards react to `user` changing.
+
 ## Rooms
 
 1. `POST /rooms` creates the room and the creator's `OWNER` membership in a single nested write, so both rows are saved in one transaction.
@@ -197,6 +265,7 @@ Every error response has a `message`. Validation and conflict errors also includ
   - malformed JSON body (`entity.parse.failed` from `express.json()`): `400 Invalid JSON`,
   - anything else: the full error is logged on the server, the client only gets `500 Internal server error`.
 - Express 5 forwards errors thrown in async route handlers to the error handler automatically, so routes do not need their own `try/catch` unless they handle a specific error.
+- On the client, `apiFetch` turns non-OK responses into `ApiError` with the same `{ message, errors }` shape. `204 No Content` (logout) returns `null` without calling `response.json()`.
 
 ## Database schema
 
@@ -295,3 +364,17 @@ erDiagram
 **Route params are validated.** `:id` arrives as a string, so it is coerced to a number and must be a positive integer; anything else returns `400` before any database query.
 
 **Generic `500` responses.** Unexpected errors are logged in full on the server, but the client only receives `Internal server error`, so database details, file paths and library versions are never leaked.
+
+**CORS with credentials and an explicit origin.** The API and Vite run on different origins (`localhost:3000` vs `localhost:5173`). Cookie-authenticated requests need `credentials: "include"` on the client and `cors({ origin: CLIENT_URL, credentials: true })` on the server. A wildcard origin is not allowed when credentials are enabled. `sameSite: "lax"` still works across ports on `localhost` because they share the same site.
+
+**Separate client `ApiError`.** The frontend must not import server modules (`HttpError`, Zod helpers). The client is built and deployed on its own, so it defines a parallel error class with the same `{ status, message, errors }` shape and maps API error JSON into it inside `apiFetch`.
+
+**Session hydration before route decisions.** After a refresh, `user` starts as `null` while `/auth/me` is in flight. Guards wait on `loading` so authenticated users are not bounced to `/login` for a moment and then bounced back.
+
+**Layout route guards instead of wrapping every page.** `ProtectedRoute` and `GuestRoute` render an `<Outlet />` (or `<Navigate replace />`). Login and logout only update context; navigation follows from the guard reacting to `user`.
+
+**Register redirects to login with navigation state.** Successful registration does not create a session. The client navigates to `/login` with `replace` and a success message in `location.state`, so the back button does not return to the filled form.
+
+**Field-level errors from the API.** Forms keep `error` as `null` or `{ message, errors }` and render the first message under each input via optional chaining. Duplicate username/email (`409`) uses the same field-error shape as validation (`400`).
+
+**Labels and autocomplete on auth forms.** Every input has a matching `<label htmlFor>` / `id` pair. Autocomplete uses `username` / `current-password` on login and `username` / `email` / `new-password` on register so password managers can fill the forms correctly.

@@ -12,7 +12,12 @@ import requireAuth from "./middleware/requireAuth.js";
 const app = express();
 const authRouter = router;
 
-app.use(cors());
+const clientURL = process.env.CLIENT_URL;
+if (clientURL === undefined || clientURL.trim().length <= 0) {
+  throw new Error("There is no clientURL in .env file!");
+}
+
+app.use(cors({ origin: clientURL, credentials: true }));
 app.use(cookieParser());
 app.use(express.json());
 
