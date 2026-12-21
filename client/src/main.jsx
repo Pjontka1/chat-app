@@ -1,18 +1,14 @@
-import { BrowserRouter, Routes, Route } from "react-router";
+import { BrowserRouter} from "react-router";
 import { createRoot } from "react-dom/client";
 import { StrictMode } from "react";
-import ChatPage from "./pages/ChatPage.jsx";
-import RegisterPage from "./pages/RegisterPage.jsx";
-import LoginPage from "./pages/LoginPage.jsx";
-
+import { AuthProvider } from "./context/AuthContext.jsx";
+import App from "./App.jsx";
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<ChatPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/login" element={<LoginPage />} />
-      </Routes>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
     </BrowserRouter>
   </StrictMode>,
 );
