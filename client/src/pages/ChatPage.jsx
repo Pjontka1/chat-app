@@ -2,7 +2,11 @@ import { useAuth } from "../context/AuthContext.jsx";
 import ApiError from "../api/ApiError.js";
 import { useEffect, useState } from "react";
 import * as roomsApi from "../api/rooms.js";
-
+import MessagePanel from "../components/messages/MessagePanel.jsx";
+import CreateRoomForm from "../components/rooms/CreateRoomForm.jsx";
+import MyRoomList from "../components/rooms/MyRoomList.jsx";
+import PublicRoomList from "../components/rooms/PublicRoomList.jsx";
+import ChatLayout from "../components/layout/ChatLayout.jsx";
 function ChatPage() {
   const auth = useAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -146,108 +150,58 @@ function ChatPage() {
   }, [selectedRoomId]);
 
   return (
-    <section id="center">
-      <p>{loggingOutError?.message}</p>
+    <ChatLayout
+      header={
+        <>
+          <p>{loggingOutError?.message}</p>
+          <h1>Hello {user.username}!</h1>
+          <button disabled={isDisabled} onClick={handleLogout}>
+            {isDisabled ? "Logging out..." : "Logout"}
+          </button>
+        </>
+      }
+      sidebar={
+        <>
+          <CreateRoomForm
+            createForm={createForm}
+            createError={createError}
+            isCreating={isCreating}
+            onNameChange={(e) =>
+              setCreateForm({ ...createForm, name: e.target.value })
+            }
+            onPrivateChange={(e) =>
+              setCreateForm({ ...createForm, isPrivate: e.target.checked })
+            }
+            onSubmit={handleSubmit}
+          />
+          <MyRoomList
+            myRooms={myRooms}
+            roomsLoading={roomsLoading}
+            roomsError={roomsError}
+            setSelectedRoomId={setSelectedRoomId}
+          />
 
-      <h1>Hello {user.username}!</h1>
-      <button disabled={isDisabled} onClick={handleLogout}>
-        {isDisabled ? "Logging out..." : "Logout"}
-      </button>
-      <aside className="sidebar">
-        <div>
-          <h2>Create room</h2>
-          <p>{createError?.message}</p>
-          <form onSubmit={handleSubmit}>
-            <label htmlFor="room-name">Room name</label>
-            <input
-              className="input"
-              value={createForm.name}
-              type={"text"}
-              id="room-name"
-              name="name"
-              onChange={(e) =>
-                setCreateForm({ ...createForm, name: e.target.value })
-              }
-            />
-            <p>{createError?.errors?.name?.[0]}</p>
-            <label htmlFor="room-isPrivate">Private</label>
-            <input
-              type="checkbox"
-              id="room-isPrivate"
-              checked={createForm.isPrivate}
-              onChange={(e) =>
-                setCreateForm({ ...createForm, isPrivate: e.target.checked })
-              }
-            ></input>
-            <button type="submit" disabled={isCreating}>
-              {isCreating ? "Creating..." : "Create room"}
-            </button>
-          </form>
-          <h2>My rooms</h2>
-          <ul className="myRooms">
-            {roomsLoading ? (
-              <li>Loading rooms...</li>
-            ) : roomsError ? (
-              <li>{roomsError.message}</li>
-            ) : myRooms.length === 0 ? (
-              <li>You are not a member of any room</li>
-            ) : (
-              myRooms.map((room) => (
-                <li className="myRooms-item" key={room.id}>
-                  <button onClick={() => setSelectedRoomId(room.id)}>
-                    {room.name}
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
-        </div>
-        <h2>Public rooms</h2>
-        <p>{joinError?.message}</p>
-
-        <ul className="publicRooms">
-          {roomsLoading ? (
-            <li>Loading rooms...</li>
-          ) : roomsError ? (
-            <li>{roomsError.message}</li>
-          ) : publicRooms.length === 0 ? (
-            <li>No public rooms to join</li>
-          ) : (
-            publicRooms.map((room) => (
-              <li className="publicRooms-item" key={room.id}>
-                {room.name}
-                <button
-                  onClick={() => handleJoin(room.id)}
-                  disabled={joiningRoomId === room.id}
-                >
-                  {joiningRoomId === room.id ? "Joining..." : "Join"}
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-      </aside>
-      <main className="main-panel">
-        <ul className="messages-list">
-          {selectedRoomId === null ? (
-            <li>Select a room</li>
-          ) : messagesLoading ? (
-            <li>Loading messages...</li>
-          ) : messagesError ? (
-            <li>{messagesError.message}</li>
-          ) : messages.length === 0 ? (
-            <li>No messages yet</li>
-          ) : (
-            messages.map((message) => (
-              <li className="messages-item" key={message.id}>
-                {message.user ? message.user.username : "Unknown"}:{" "}
-                {message.content}
-              </li>
-            ))
-          )}
-        </ul>
-      </main>
-    </section>
+          <PublicRoomList
+            joinError={joinError}
+            roomsLoading={roomsLoading}
+            roomsError={roomsError}
+            joiningRoomId={joiningRoomId}
+            publicRooms={publicRooms}
+            onJoin={handleJoin}
+          />
+        </>
+      }
+      main={
+        <>
+          <MessagePanel
+            selectedRoomId={selectedRoomId}
+            messages={messages}
+            messagesLoading={messagesLoading}
+            messagesError={messagesError}
+          />
+        </>
+      }
+    />
   );
 }
 export default ChatPage;
