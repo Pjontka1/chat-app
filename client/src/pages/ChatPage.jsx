@@ -23,6 +23,33 @@ function ChatPage() {
   });
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState(null);
+  const [joiningRoomId, setJoiningRoomId] = useState(null);
+  const [joinError, setJoinError] = useState(null);
+
+  const handleJoin = async (roomId) => {
+    setJoinError(null);
+    setJoiningRoomId(roomId);
+
+    try {
+      const joinedRoom = await roomsApi.join(roomId);
+      setSelectedRoomId(joinedRoom.id);
+      const rooms = await roomsApi.list();
+      setMyRooms(rooms.myRooms);
+      setPublicRooms(rooms.publicRooms);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        const rooms = await roomsApi.list();
+        setMyRooms(rooms.myRooms);
+        setPublicRooms(rooms.publicRooms);
+        setSelectedRoomId(roomId);
+        return;
+      } else if (err instanceof ApiError) {
+        setJoinError({ message: err.message, errors: err.errors });
+      } else setJoinError({ message: "Connection Error!", errors: null });
+    } finally {
+      setJoiningRoomId(null);
+    }
+  };
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -176,6 +203,8 @@ function ChatPage() {
           </ul>
         </div>
         <h2>Public rooms</h2>
+        <p>{joinError?.message}</p>
+
         <ul className="publicRooms">
           {roomsLoading ? (
             <li>Loading rooms...</li>
@@ -187,6 +216,12 @@ function ChatPage() {
             publicRooms.map((room) => (
               <li className="publicRooms-item" key={room.id}>
                 {room.name}
+                <button
+                  onClick={() => handleJoin(room.id)}
+                  disabled={joiningRoomId === room.id}
+                >
+                  {joiningRoomId === room.id ? "Joining..." : "Join"}
+                </button>
               </li>
             ))
           )}
