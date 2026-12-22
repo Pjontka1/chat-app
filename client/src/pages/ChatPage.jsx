@@ -14,6 +14,10 @@ function ChatPage() {
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState(null);
   const [selectedRoomId, setSelectedRoomId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState(null);
+
   const handleLogout = async () => {
     setIsLoggingOut(true);
     setLoggingOutError(null);
@@ -45,6 +49,44 @@ function ChatPage() {
     }
     getRoomList();
   }, []);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function getMessageHistory() {
+      if (selectedRoomId === null) {
+        setMessages([]);
+        setMessagesError(null);
+        setMessagesLoading(false);
+
+        return;
+      }
+      setMessagesLoading(true);
+
+      try {
+        setMessages([]);
+        setMessagesError(null);
+        const history = await roomsApi.messages(selectedRoomId);
+        if (!cancelled) {
+          setMessages(history);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          if (err instanceof ApiError) {
+            setMessagesError({ message: err.message, errors: err.errors });
+          } else
+            setMessagesError({ message: "Connection error!", errors: null });
+        }
+      } finally {
+        if (!cancelled) {
+          setMessagesLoading(false);
+        }
+      }
+    }
+    getMessageHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRoomId]);
 
   return (
     <section id="center">
@@ -93,11 +135,24 @@ function ChatPage() {
         </ul>
       </aside>
       <main className="main-panel">
-        {selectedRoomId === null ? (
-          <h2>Select a room</h2>
-        ) : (
-          <h2>{selectedRoomId}</h2>
-        )}
+        <ul className="messages-list">
+          {selectedRoomId === null ? (
+            <li>Select a room</li>
+          ) : messagesLoading ? (
+            <li>Loading messages...</li>
+          ) : messagesError ? (
+            <li>{messagesError.message}</li>
+          ) : messages.length === 0 ? (
+            <li>No messages yet</li>
+          ) : (
+            messages.map((message) => (
+              <li className="messages-item" key={message.id}>
+                {message.user ? message.user.username : "Unknown"}:{" "}
+                {message.content}
+              </li>
+            ))
+          )}
+        </ul>
       </main>
     </section>
   );
