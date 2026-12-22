@@ -17,6 +17,12 @@ function ChatPage() {
   const [messages, setMessages] = useState([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState(null);
+  const [createForm, setCreateForm] = useState({
+    name: "",
+    isPrivate: false,
+  });
+  const [isCreating, setIsCreating] = useState(false);
+  const [createError, setCreateError] = useState(null);
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -30,6 +36,30 @@ function ChatPage() {
       } else setLoggingOutError({ message: "Connection Error!", errors: null });
     } finally {
       setIsLoggingOut(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setIsCreating(true);
+    setCreateError(null);
+
+    try {
+      const newRoom = await roomsApi.create(createForm);
+      setSelectedRoomId(newRoom.id);
+      const rooms = await roomsApi.list();
+      setMyRooms(rooms.myRooms);
+      setPublicRooms(rooms.publicRooms);
+      setCreateForm({
+        name: "",
+        isPrivate: false,
+      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setCreateError({ message: err.message, errors: err.errors });
+      } else setCreateError({ message: "Connection error!", errors: null });
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -98,6 +128,34 @@ function ChatPage() {
       </button>
       <aside className="sidebar">
         <div>
+          <h2>Create room</h2>
+          <p>{createError?.message}</p>
+          <form onSubmit={handleSubmit}>
+            <label htmlFor="room-name">Room name</label>
+            <input
+              className="input"
+              value={createForm.name}
+              type={"text"}
+              id="room-name"
+              name="name"
+              onChange={(e) =>
+                setCreateForm({ ...createForm, name: e.target.value })
+              }
+            />
+            <p>{createError?.errors?.name?.[0]}</p>
+            <label htmlFor="room-isPrivate">Private</label>
+            <input
+              type="checkbox"
+              id="room-isPrivate"
+              checked={createForm.isPrivate}
+              onChange={(e) =>
+                setCreateForm({ ...createForm, isPrivate: e.target.checked })
+              }
+            ></input>
+            <button type="submit" disabled={isCreating}>
+              {isCreating ? "Creating..." : "Create room"}
+            </button>
+          </form>
           <h2>My rooms</h2>
           <ul className="myRooms">
             {roomsLoading ? (
