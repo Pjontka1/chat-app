@@ -2,7 +2,7 @@
 
 Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL and React.
 
-> **Status:** work in progress. Backend foundation, database schema, authentication, the rooms REST API and the React auth UI are done; rooms UI and real-time messaging are next.
+> **Status:** work in progress. Backend foundation, database schema, authentication, the rooms REST API and a **preliminary** React UI for auth and rooms are done. The rooms UI can list, create and join rooms and read message history over REST. Sending messages and real-time updates are not implemented yet.
 
 ## Roadmap
 
@@ -10,7 +10,7 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 - [x] Authentication (register, login, logout, JWT in httpOnly cookie)
 - [x] Rooms REST API (create, list, join, message history) and global error handling
 - [x] Frontend auth (React + Vite): session context, route guards, login/register/logout
-- [ ] Frontend rooms UI (list, create, join, message history)
+- [x] Frontend rooms UI, preliminary (list, create, join, message history over REST)
 - [ ] Real-time messaging (Socket.IO server and client)
 - [ ] Security and validation (Zod, rate limiting, Helmet)
 - [ ] Cursor-based pagination of message history
@@ -66,18 +66,34 @@ client/
       ApiError.js          # client error class (status, message, field errors)
       client.js            # shared fetch wrapper (credentials, JSON, ApiError)
       auth.js              # login, register, logout, getMe
+      rooms.js             # list, create, join, message history
     context/
       AuthContext.jsx      # session state, hydration via /auth/me, useAuth
     components/
       ProtectedRoute.jsx   # redirects guests to /login
       GuestRoute.jsx       # redirects authenticated users to /
+      layout/
+        ChatLayout.jsx     # header, sidebar and main panel slots
+      rooms/
+        CreateRoomForm.jsx
+        MyRoomList.jsx
+        PublicRoomList.jsx
+      messages/
+        MessagePanel.jsx
+        MessageItem.jsx
     pages/
       LoginPage.jsx
       RegisterPage.jsx
-      ChatPage.jsx         # placeholder welcome + logout (rooms UI later)
+      ChatPage.jsx         # rooms state, REST calls, composes the chat layout
+      AuthPages.module.css # shared login/register styles
+    styles/
+      tokens.css           # colors, type scale, spacing
+      base.css             # reset and shared element defaults
     App.jsx                # route tree with layout guards
     main.jsx               # BrowserRouter + AuthProvider
 ```
+
+Each chat component keeps its own `*.module.css` next to the JSX file.
 
 ## Getting started
 
@@ -160,9 +176,9 @@ Open `http://localhost:5173`. Keep both processes running while developing.
 
 #### Client (`client/.env`)
 
-| Variable       | Description                                      | Example                 |
-| -------------- | ------------------------------------------------ | ----------------------- |
-| `VITE_API_URL` | API origin used by `fetch` (no trailing slash)   | `http://localhost:3000` |
+| Variable       | Description                                    | Example                 |
+| -------------- | ---------------------------------------------- | ----------------------- |
+| `VITE_API_URL` | API origin used by `fetch` (no trailing slash) | `http://localhost:3000` |
 
 Vite only exposes variables prefixed with `VITE_` to the browser bundle.
 
@@ -177,11 +193,11 @@ Vite only exposes variables prefixed with `VITE_` to the browser bundle.
 
 #### Client (`client/`)
 
-| Command         | Description                         |
-| --------------- | ----------------------------------- |
-| `npm run dev`   | Start Vite on `http://localhost:5173` |
-| `npm run build` | Production build into `dist/`       |
-| `npm run preview` | Serve the production build locally |
+| Command           | Description                           |
+| ----------------- | ------------------------------------- |
+| `npm run dev`     | Start Vite on `http://localhost:5173` |
+| `npm run build`   | Production build into `dist/`         |
+| `npm run preview` | Serve the production build locally    |
 
 ## API
 
@@ -247,7 +263,7 @@ Every error response has a `message`. Validation and conflict errors also includ
 1. On load, `AuthProvider` calls `GET /auth/me` with `credentials: "include"`. While that request is in flight, `loading` is `true` and route guards show a loading state instead of redirecting.
 2. `401` from `/auth/me` means a guest: `user` stays `null`. Other errors are logged; the app does not crash.
 3. `login` / `register` / `logout` go through `api/auth.js` → `apiFetch`. Successful login sets `user` in context; register does not (the user is sent to `/login` with a success message in navigation `state`). Logout clears `user`; `ProtectedRoute` then sends the browser to `/login`.
-4. `ProtectedRoute` wraps `/` (chat placeholder). `GuestRoute` wraps `/login` and `/register`. Neither page calls `navigate` after login or logout; the guards react to `user` changing.
+4. `ProtectedRoute` wraps `/`. `GuestRoute` wraps `/login` and `/register`. Neither page calls `navigate` after login or logout; the guards react to `user` changing.
 
 ## Rooms
 
@@ -255,6 +271,20 @@ Every error response has a `message`. Validation and conflict errors also includ
 2. `GET /rooms` runs two independent queries in parallel (`Promise.all`): rooms where the user has a membership, and public rooms where the user has none. Private rooms of other users never appear in either list.
 3. `POST /rooms/:id/join` validates the id, then checks in order: the room exists (`404`), it is public (`403`), the user is not already a member (`409`). Only then is the membership created.
 4. `GET /rooms/:id/messages` checks that the room exists (`404`) and that the user is a member (`403`), then returns the latest 50 messages.
+
+### Preliminary rooms UI
+
+This screen is a first working version, not the final chat. It is enough to browse rooms and read history before Socket.IO is added.
+
+After login, `/` shows a sidebar and a message panel:
+
+- **My rooms** lists rooms the user already belongs to. Selecting one loads the last 50 messages from `GET /rooms/:id/messages`.
+- **Public rooms** lists public rooms the user has not joined. **Join** calls `POST /rooms/:id/join`, then reloads both lists and opens the room. A `409` (already a member) is treated as success: the lists refresh and the room opens.
+- **Create room** posts `{ name, isPrivate }`. On success the form is cleared, the lists are reloaded and the new room is selected.
+- History is read-only. There is no message composer yet, so test messages have to be inserted in the database (for example with Prisma Studio).
+- If a message author was deleted, the UI shows `Unknown`.
+
+`ChatPage` owns the rooms state and API calls. `ChatLayout` only places the header, sidebar and main panel. Message fetching ignores stale responses when the user switches rooms quickly.
 
 ## Error handling
 
@@ -378,3 +408,11 @@ erDiagram
 **Field-level errors from the API.** Forms keep `error` as `null` or `{ message, errors }` and render the first message under each input via optional chaining. Duplicate username/email (`409`) uses the same field-error shape as validation (`400`).
 
 **Labels and autocomplete on auth forms.** Every input has a matching `<label htmlFor>` / `id` pair. Autocomplete uses `username` / `current-password` on login and `username` / `email` / `new-password` on register so password managers can fill the forms correctly.
+
+**Rooms state stays on the chat page.** Session data lives in `AuthContext`. Room lists, the selected room and message history are local to `ChatPage` and passed down as props. Child components render UI and report events; they do not call the rooms API themselves.
+
+**REST history before sockets.** The preliminary UI loads the last 50 messages over HTTP. Live delivery will come later with Socket.IO; until then the panel does not update unless the room is selected again.
+
+**Ignore stale message responses.** Switching rooms quickly can finish the first request after the second. The messages effect sets a `cancelled` flag in its cleanup and writes state only if that request is still current.
+
+**CSS tokens and modules.** Shared colors, type and spacing live in `styles/tokens.css`. Component look lives in colocated CSS modules so class names stay local to each piece of the chat UI.
