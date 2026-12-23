@@ -1,0 +1,17 @@
+:root {
+  --color-background: #eef1f4;
+  --color-sidebar-panel: #ffffff;
+  --color-text: #1c2430;
+  --color-signatures: #5c6b7a;
+  --color-columns-inputs: #cfd6de;
+  --color-buttons-select: #2457a0;
+  --color-error: #9b2c2c;
+  --font: system-ui, "Segoe UI", sans-serif;
+  --text-title: 1.15rem;
+  --text-body: 1rem;
+  --text-signatures: 0.85rem;
+  --space-padding: 8px;
+  --space-break: 12px;
+  --space-panels: 16px;
+  --sidebar-width: 280px; 
+}

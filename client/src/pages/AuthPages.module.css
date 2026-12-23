@@ -1,0 +1,44 @@
+.page {
+  min-height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: var(--color-background);
+}
+.card {
+  background-color: var(--color-sidebar-panel);
+  border: 1px solid var(--color-columns-inputs);
+  padding: var(--space-break);
+  width: 320px;
+  border-radius: var(--space-padding);
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-padding);
+}
+.input {
+  width: 100%;
+  border: 1px solid var(--color-columns-inputs);
+  padding: var(--space-padding);
+}
+.button {
+  background: var(--color-buttons-select);
+  cursor: pointer;
+  color: var(--color-background);
+  padding: var(--space-padding);
+  border-radius: var(--space-break);
+  border: 0;
+}
+.error {
+  color: var(--color-error);
+}
+.success {
+  color: var(--color-buttons-select);
+}
+.switchLink {
+  text-decoration: none;
+}
+.switchLink:hover {
+  color: #1d4ed8;
+}

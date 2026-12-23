@@ -1,0 +1,29 @@
+.listHeader {
+  font-family: var(--font);
+  font-size: var(--text-signatures);
+  color: var(--color-signatures);
+}
+.publicRooms {
+  list-style-type: none;
+  padding: 0;
+  margin: 0;
+}
+.publicRoomItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.joinButton {
+  background: var(--color-buttons-select);
+  color: var(--color-background);
+  padding: var(--space-padding);
+  border-radius: var(--space-break);
+  border: 0;
+}
+.joinButton:disabled {
+  background-color: gray;
+}
+.joinError {
+  color: var(--color-error);
+}

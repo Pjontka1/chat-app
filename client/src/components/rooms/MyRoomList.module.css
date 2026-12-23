@@ -1,0 +1,32 @@
+.listHeader {
+  font-family: var(--font);
+  font-size: var(--text-signatures);
+  color: var(--color-signatures);
+}
+.myRooms {
+  list-style-type: none;
+  padding: 0;
+  margin: 0;
+}
+.selected {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background-color: var(--color-buttons-select);
+  padding: var(--space-padding);
+  color: #f5f5f5;
+}
+.roomButton {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background-color: transparent;
+  padding: var(--space-padding);
+}
+
+.selected:hover {
+  background: #3667ad;
+}
+.roomButton:hover {
+  background: #f5f5f5;
+}

@@ -1,0 +1,35 @@
+.header {
+  font-family: var(--font);
+  font-size: var(--text-title);
+  color: var(--color-signatures);
+}
+
+.createForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-break);
+}
+.input {
+  border: 1px solid var(--color-columns-inputs);
+  width: 100%;
+  padding: var(--space-padding);
+}
+.createButton {
+  background: var(--color-buttons-select);
+  color: var(--color-background);
+  padding: var(--space-padding);
+  border-radius: var(--space-break);
+  border: 0;
+}
+.privateRow {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--space-break);
+}
+.createButton:disabled {
+  background-color: gray;
+}
+.error {
+  color: var(--color-error);
+}

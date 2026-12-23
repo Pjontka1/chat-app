@@ -1,38 +1,208 @@
 import { useAuth } from "../context/AuthContext.jsx";
 import ApiError from "../api/ApiError.js";
-import { useState } from "react";
-
+import { useEffect, useState } from "react";
+import * as roomsApi from "../api/rooms.js";
+import MessagePanel from "../components/messages/MessagePanel.jsx";
+import CreateRoomForm from "../components/rooms/CreateRoomForm.jsx";
+import MyRoomList from "../components/rooms/MyRoomList.jsx";
+import PublicRoomList from "../components/rooms/PublicRoomList.jsx";
+import ChatLayout from "../components/layout/ChatLayout.jsx";
 function ChatPage() {
   const auth = useAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [error, setError] = useState(null);
+  const [loggingOutError, setLoggingOutError] = useState(null);
   const user = auth.user;
   const isDisabled = isLoggingOut;
+  const [myRooms, setMyRooms] = useState([]);
+  const [publicRooms, setPublicRooms] = useState([]);
+  const [roomsLoading, setRoomsLoading] = useState(true);
+  const [roomsError, setRoomsError] = useState(null);
+  const [selectedRoomId, setSelectedRoomId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState(null);
+  const [createForm, setCreateForm] = useState({
+    name: "",
+    isPrivate: false,
+  });
+  const [isCreating, setIsCreating] = useState(false);
+  const [createError, setCreateError] = useState(null);
+  const [joiningRoomId, setJoiningRoomId] = useState(null);
+  const [joinError, setJoinError] = useState(null);
+
+  const handleJoin = async (roomId) => {
+    setJoinError(null);
+    setJoiningRoomId(roomId);
+
+    try {
+      const joinedRoom = await roomsApi.join(roomId);
+      setSelectedRoomId(joinedRoom.id);
+      const rooms = await roomsApi.list();
+      setMyRooms(rooms.myRooms);
+      setPublicRooms(rooms.publicRooms);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        const rooms = await roomsApi.list();
+        setMyRooms(rooms.myRooms);
+        setPublicRooms(rooms.publicRooms);
+        setSelectedRoomId(roomId);
+        return;
+      } else if (err instanceof ApiError) {
+        setJoinError({ message: err.message, errors: err.errors });
+      } else setJoinError({ message: "Connection Error!", errors: null });
+    } finally {
+      setJoiningRoomId(null);
+    }
+  };
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
-    setError(null);
+    setLoggingOutError(null);
 
     try {
       await auth.logout();
     } catch (err) {
       if (err instanceof ApiError) {
-        setError({ message: err.message, errors: err.errors });
-      } else setError({ message: "Connection error!", errors: null });
+        setLoggingOutError({ message: err.message, errors: err.errors });
+      } else setLoggingOutError({ message: "Connection Error!", errors: null });
     } finally {
       setIsLoggingOut(false);
     }
   };
 
-  return (
-    <section id="center">
-      <p>{error?.message}</p>
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setIsCreating(true);
+    setCreateError(null);
 
-      <h1>Hello {user.username}!</h1>
-      <button disabled={isDisabled} onClick={handleLogout}>
-        {isDisabled ? "Logging out..." : "Logout"}
-      </button>
-    </section>
+    try {
+      const newRoom = await roomsApi.create(createForm);
+      setSelectedRoomId(newRoom.id);
+      const rooms = await roomsApi.list();
+      setMyRooms(rooms.myRooms);
+      setPublicRooms(rooms.publicRooms);
+      setCreateForm({
+        name: "",
+        isPrivate: false,
+      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setCreateError({ message: err.message, errors: err.errors });
+      } else setCreateError({ message: "Connection error!", errors: null });
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  useEffect(() => {
+    async function getRoomList() {
+      try {
+        const rooms = await roomsApi.list();
+        setMyRooms(rooms.myRooms);
+        setPublicRooms(rooms.publicRooms);
+      } catch (err) {
+        if (err instanceof ApiError) {
+          setRoomsError({ message: err.message, errors: err.errors });
+        } else setRoomsError({ message: "Connection error!", errors: null });
+      } finally {
+        setRoomsLoading(false);
+      }
+    }
+    getRoomList();
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function getMessageHistory() {
+      if (selectedRoomId === null) {
+        setMessages([]);
+        setMessagesError(null);
+        setMessagesLoading(false);
+
+        return;
+      }
+      setMessagesLoading(true);
+
+      try {
+        setMessages([]);
+        setMessagesError(null);
+        const history = await roomsApi.messages(selectedRoomId);
+        if (!cancelled) {
+          setMessages(history);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          if (err instanceof ApiError) {
+            setMessagesError({ message: err.message, errors: err.errors });
+          } else
+            setMessagesError({ message: "Connection error!", errors: null });
+        }
+      } finally {
+        if (!cancelled) {
+          setMessagesLoading(false);
+        }
+      }
+    }
+    getMessageHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRoomId]);
+
+  return (
+    <ChatLayout
+      header={
+        <>
+          <p>{loggingOutError?.message}</p>
+          <h1>Hello {user.username}!</h1>
+          <button disabled={isDisabled} onClick={handleLogout}>
+            {isDisabled ? "Logging out..." : "Logout"}
+          </button>
+        </>
+      }
+      sidebar={
+        <>
+          <CreateRoomForm
+            createForm={createForm}
+            createError={createError}
+            isCreating={isCreating}
+            onNameChange={(e) =>
+              setCreateForm({ ...createForm, name: e.target.value })
+            }
+            onPrivateChange={(e) =>
+              setCreateForm({ ...createForm, isPrivate: e.target.checked })
+            }
+            onSubmit={handleSubmit}
+          />
+          <MyRoomList
+            myRooms={myRooms}
+            roomsLoading={roomsLoading}
+            roomsError={roomsError}
+            setSelectedRoomId={setSelectedRoomId}
+            selectedRoomId={selectedRoomId}
+          />
+
+          <PublicRoomList
+            joinError={joinError}
+            roomsLoading={roomsLoading}
+            roomsError={roomsError}
+            joiningRoomId={joiningRoomId}
+            publicRooms={publicRooms}
+            onJoin={handleJoin}
+          />
+        </>
+      }
+      main={
+        <>
+          <MessagePanel
+            selectedRoomId={selectedRoomId}
+            messages={messages}
+            messagesLoading={messagesLoading}
+            messagesError={messagesError}
+          />
+        </>
+      }
+    />
   );
 }
 export default ChatPage;
