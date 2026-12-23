@@ -2,6 +2,8 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import http from "node:http";
+import { Server } from "socket.io";
 import prisma from "./lib/prisma.js";
 import router from "./routes/auth.js";
 import notFound from "./middleware/notFound.js";
@@ -11,12 +13,18 @@ import requireAuth from "./middleware/requireAuth.js";
 
 const app = express();
 const authRouter = router;
-
+const httpServer = http.createServer(app);
 const clientURL = process.env.CLIENT_URL;
 if (clientURL === undefined || clientURL.trim().length <= 0) {
   throw new Error("There is no clientURL in .env file!");
 }
+const server = new Server(httpServer, {
+  cors: { origin: clientURL, credentials: true },
+});
 
+server.on("connection", (socket) => {
+  console.log(`New connection! Client id: ${socket.id} `);
+});
 app.use(cors({ origin: clientURL, credentials: true }));
 app.use(cookieParser());
 app.use(express.json());
@@ -44,8 +52,8 @@ app.get("/health", async (req, res) => {
 app.use(notFound);
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
+httpServer.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
 });
 
 app.use(errorHandler);
