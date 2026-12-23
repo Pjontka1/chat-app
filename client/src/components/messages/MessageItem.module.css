@@ -1,11 +1,11 @@
 .author {
   font-weight: 600;
+  margin-right: 8px;
 }
 .messagesItem {
-  display: flex;
-  justify-content: flex-start;
-  gap: var(--space-break);
-  align-items: center;
-  flex-direction: row;
   padding: var(--space-padding);
+}
+.content {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }

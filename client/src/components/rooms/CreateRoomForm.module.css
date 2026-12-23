@@ -1,7 +1,15 @@
 .header {
   font-family: var(--font);
-  font-size: var(--text-title);
+  font-size: var(--text-signatures);
   color: var(--color-signatures);
+  font-weight: 600;
+  padding: 0 8px;
+  margin-bottom: 4px;
+}
+.outer {
+  margin-top: auto;
+  border-top: 1px solid var(--color-columns-inputs);
+  padding-top: 16px;
 }
 
 .createForm {

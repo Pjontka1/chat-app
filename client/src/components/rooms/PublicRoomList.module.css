@@ -2,6 +2,14 @@
   font-family: var(--font);
   font-size: var(--text-signatures);
   color: var(--color-signatures);
+  font-weight: 600;
+  padding: 0 8px;
+  margin-bottom: 4px;
+}
+
+.roomStatus {
+  padding: 4px 8px;
+  color: var(--color-signatures);
 }
 .publicRooms {
   list-style-type: none;
@@ -12,18 +20,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding: 4px 8px;
+  gap: 8px;
 }
 
 .joinButton {
-  background: var(--color-buttons-select);
-  color: var(--color-background);
-  padding: var(--space-padding);
-  border-radius: var(--space-break);
-  border: 0;
+  padding: 2px 10px;
+  font-size: var(--text-signatures);
 }
-.joinButton:disabled {
-  background-color: gray;
-}
+
 .joinError {
   color: var(--color-error);
 }

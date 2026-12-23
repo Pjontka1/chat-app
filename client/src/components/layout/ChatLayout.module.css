@@ -5,7 +5,7 @@
   background-color: var(--color-background);
 }
 .logoutSection {
-  padding: var(--space-break);
+  padding: 8px 16px;
   background-color: var(--color-sidebar-panel);
   border-bottom: 1px solid var(--color-columns-inputs);
   display: flex;
@@ -23,10 +23,15 @@
   overflow-y: auto;
   border-right: 1px solid var(--color-columns-inputs);
   padding: var(--space-padding);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  flex-shrink: 0;
 }
 .mainPanel {
   flex: 1;
   background-color: var(--color-background);
-  overflow-y: auto;
-  padding: var(--space-padding);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
