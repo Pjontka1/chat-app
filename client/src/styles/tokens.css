@@ -5,6 +5,9 @@
   --color-signatures: #5c6b7a;
   --color-columns-inputs: #cfd6de;
   --color-buttons-select: #2457a0;
+  --color-hover: #e1e6ed;
+  --color-selected: #dce7f7;
+  --radius: 6px;
   --color-error: #9b2c2c;
   --font: system-ui, "Segoe UI", sans-serif;
   --text-title: 1.15rem;
@@ -13,5 +16,5 @@
   --space-padding: 8px;
   --space-break: 12px;
   --space-panels: 16px;
-  --sidebar-width: 280px; 
+  --sidebar-width: 280px;
 }

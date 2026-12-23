@@ -15,11 +15,11 @@ function PublicRoomList({
 
       <ul className={styles.publicRooms}>
         {roomsLoading ? (
-          <li>Loading rooms...</li>
+          <li className={styles.roomStatus}>Loading rooms...</li>
         ) : roomsError ? (
           <li>{roomsError.message}</li>
         ) : publicRooms.length === 0 ? (
-          <li>No public rooms to join</li>
+          <li className={styles.roomStatus}>No public rooms to join</li>
         ) : (
           publicRooms.map((room) => (
             <li className={styles.publicRoomItem} key={room.id}>

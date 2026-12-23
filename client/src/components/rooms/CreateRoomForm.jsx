@@ -8,7 +8,7 @@ function CreateRoomForm({
   onSubmit,
 }) {
   return (
-    <div>
+    <div className={styles.outer}>
       <h2 className={styles.header}>Create room</h2>
       <p className={styles.error}>{createError?.message}</p>
       <form className={styles.createForm} onSubmit={onSubmit}>

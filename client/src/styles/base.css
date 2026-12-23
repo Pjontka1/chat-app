@@ -23,7 +23,31 @@ button,
 input,
 textarea {
   font: inherit;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-columns-inputs);
 }
+button {
+  background: var(--color-sidebar-panel);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--color-hover);
+  border-color: var(--color-signatures);
+  color: var(--color-text);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+h1,
+h2 {
+  font-size: var(--text-title);
+  margin: 0;
+}
+
 :is(button, input, textarea):focus-visible {
   outline: 2px solid var(--color-buttons-select);
 }

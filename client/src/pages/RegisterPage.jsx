@@ -41,8 +41,9 @@ function RegisterPage() {
 
   return (
     <section className={styles.page}>
-      <p className={styles.error}>{error?.message}</p>
       <div className={styles.card}>
+        <p className={styles.error}>{error?.message}</p>
+
         <form className={styles.form} noValidate onSubmit={handleSubmit}>
           <h1>Register</h1>
           <label htmlFor="reg-username">Username</label>

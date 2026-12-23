@@ -2,6 +2,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import ApiError from "../api/ApiError.js";
 import { useEffect, useState } from "react";
 import * as roomsApi from "../api/rooms.js";
+import Header from "../components/headers/Header.jsx";
 import MessagePanel from "../components/messages/MessagePanel.jsx";
 import CreateRoomForm from "../components/rooms/CreateRoomForm.jsx";
 import MyRoomList from "../components/rooms/MyRoomList.jsx";
@@ -149,31 +150,20 @@ function ChatPage() {
     };
   }, [selectedRoomId]);
 
+  const room = myRooms.find((room) => room.id === selectedRoomId);
+
   return (
     <ChatLayout
       header={
-        <>
-          <p>{loggingOutError?.message}</p>
-          <h1>Hello {user.username}!</h1>
-          <button disabled={isDisabled} onClick={handleLogout}>
-            {isDisabled ? "Logging out..." : "Logout"}
-          </button>
-        </>
+        <Header
+          isDisabled={isDisabled}
+          loggingOutError={loggingOutError}
+          user={user}
+          handleLogout={handleLogout}
+        />
       }
       sidebar={
         <>
-          <CreateRoomForm
-            createForm={createForm}
-            createError={createError}
-            isCreating={isCreating}
-            onNameChange={(e) =>
-              setCreateForm({ ...createForm, name: e.target.value })
-            }
-            onPrivateChange={(e) =>
-              setCreateForm({ ...createForm, isPrivate: e.target.checked })
-            }
-            onSubmit={handleSubmit}
-          />
           <MyRoomList
             myRooms={myRooms}
             roomsLoading={roomsLoading}
@@ -190,6 +180,18 @@ function ChatPage() {
             publicRooms={publicRooms}
             onJoin={handleJoin}
           />
+          <CreateRoomForm
+            createForm={createForm}
+            createError={createError}
+            isCreating={isCreating}
+            onNameChange={(e) =>
+              setCreateForm({ ...createForm, name: e.target.value })
+            }
+            onPrivateChange={(e) =>
+              setCreateForm({ ...createForm, isPrivate: e.target.checked })
+            }
+            onSubmit={handleSubmit}
+          />
         </>
       }
       main={
@@ -199,6 +201,7 @@ function ChatPage() {
             messages={messages}
             messagesLoading={messagesLoading}
             messagesError={messagesError}
+            roomName={room?.name}
           />
         </>
       }
