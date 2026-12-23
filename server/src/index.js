@@ -3,13 +3,13 @@ import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import http from "node:http";
-import { Server } from "socket.io";
 import prisma from "./lib/prisma.js";
 import router from "./routes/auth.js";
 import notFound from "./middleware/notFound.js";
 import errorHandler from "./middleware/errorHandler.js";
 import roomsRouter from "./routes/rooms.js";
 import requireAuth from "./middleware/requireAuth.js";
+import { createSocketServer } from "./socket/index.js";
 
 const app = express();
 const authRouter = router;
@@ -18,13 +18,8 @@ const clientURL = process.env.CLIENT_URL;
 if (clientURL === undefined || clientURL.trim().length <= 0) {
   throw new Error("There is no clientURL in .env file!");
 }
-const server = new Server(httpServer, {
-  cors: { origin: clientURL, credentials: true },
-});
+createSocketServer(httpServer, clientURL);
 
-server.on("connection", (socket) => {
-  console.log(`New connection! Client id: ${socket.id} `);
-});
 app.use(cors({ origin: clientURL, credentials: true }));
 app.use(cookieParser());
 app.use(express.json());
