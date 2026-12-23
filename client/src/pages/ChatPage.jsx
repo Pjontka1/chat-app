@@ -179,6 +179,7 @@ function ChatPage() {
             roomsLoading={roomsLoading}
             roomsError={roomsError}
             setSelectedRoomId={setSelectedRoomId}
+            selectedRoomId={selectedRoomId}
           />
 
           <PublicRoomList

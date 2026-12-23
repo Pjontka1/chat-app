@@ -1,0 +1,32 @@
+.chatLayout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background-color: var(--color-background);
+}
+.logoutSection {
+  padding: var(--space-break);
+  background-color: var(--color-sidebar-panel);
+  border-bottom: 1px solid var(--color-columns-inputs);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.chatBody {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.sidebar {
+  width: var(--sidebar-width);
+  background-color: var(--color-sidebar-panel);
+  overflow-y: auto;
+  border-right: 1px solid var(--color-columns-inputs);
+  padding: var(--space-padding);
+}
+.mainPanel {
+  flex: 1;
+  background-color: var(--color-background);
+  overflow-y: auto;
+  padding: var(--space-padding);
+}

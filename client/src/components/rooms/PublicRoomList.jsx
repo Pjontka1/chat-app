@@ -1,3 +1,5 @@
+import styles from "./PublicRoomList.module.css";
+
 function PublicRoomList({
   joinError,
   roomsLoading,
@@ -8,10 +10,10 @@ function PublicRoomList({
 }) {
   return (
     <div>
-      <h2>Public rooms</h2>
-      <p>{joinError?.message}</p>
+      <h2 className={styles.listHeader}>Public rooms</h2>
+      <p className={styles.joinError}>{joinError?.message}</p>
 
-      <ul className="publicRooms">
+      <ul className={styles.publicRooms}>
         {roomsLoading ? (
           <li>Loading rooms...</li>
         ) : roomsError ? (
@@ -20,9 +22,10 @@ function PublicRoomList({
           <li>No public rooms to join</li>
         ) : (
           publicRooms.map((room) => (
-            <li className="publicRooms-item" key={room.id}>
+            <li className={styles.publicRoomItem} key={room.id}>
               {room.name}
               <button
+                className={styles.joinButton}
                 onClick={() => onJoin(room.id)}
                 disabled={joiningRoomId === room.id}
               >

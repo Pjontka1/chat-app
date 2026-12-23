@@ -1,7 +1,12 @@
+import styles from "./MessageItem.module.css";
+
 function MessageItem({ message }) {
   return (
-    <li className="messages-item">
-      {message.user ? message.user.username : "Unknown"}: {message.content}
+    <li className={styles.messagesItem}>
+      <div className={styles.author}>
+        {message.user ? message.user.username : "Unknown"}:
+      </div>
+      {message.content}
     </li>
   );
 }

@@ -1,9 +1,17 @@
-function MyRoomList({ myRooms, roomsLoading, roomsError, setSelectedRoomId }) {
+import styles from "./MyRoomList.module.css";
+
+function MyRoomList({
+  myRooms,
+  roomsLoading,
+  roomsError,
+  setSelectedRoomId,
+  selectedRoomId,
+}) {
   return (
     <div>
-      <h2>My rooms</h2>
+      <h2 className={styles.listHeader}>My rooms</h2>
 
-      <ul className="myRooms">
+      <ul className={styles.myRooms}>
         {roomsLoading ? (
           <li>Loading rooms...</li>
         ) : roomsError ? (
@@ -12,8 +20,15 @@ function MyRoomList({ myRooms, roomsLoading, roomsError, setSelectedRoomId }) {
           <li>You are not a member of any room</li>
         ) : (
           myRooms.map((room) => (
-            <li className="myRooms-item" key={room.id}>
-              <button onClick={() => setSelectedRoomId(room.id)}>
+            <li key={room.id}>
+              <button
+                className={
+                  room.id === selectedRoomId
+                    ? styles.selected
+                    : styles.roomButton
+                }
+                onClick={() => setSelectedRoomId(room.id)}
+              >
                 {room.name}
               </button>
             </li>

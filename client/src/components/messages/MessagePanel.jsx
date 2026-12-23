@@ -1,4 +1,5 @@
 import MessageItem from "./MessageItem.jsx";
+import styles from "./MessagePanel.module.css";
 
 function MessagePanel({
   selectedRoomId,
@@ -7,15 +8,15 @@ function MessagePanel({
   messagesError,
 }) {
   return (
-    <ul className="messages-list">
+    <ul className={styles.messages}>
       {selectedRoomId === null ? (
-        <li>Select a room</li>
+        <li className={styles.sign}>Select a room</li>
       ) : messagesLoading ? (
-        <li>Loading messages...</li>
+        <li className={styles.sign}>Loading messages...</li>
       ) : messagesError ? (
-        <li>{messagesError.message}</li>
+        <li className={styles.error}>{messagesError.message}</li>
       ) : messages.length === 0 ? (
-        <li>No messages yet</li>
+        <li className={styles.sign}>No messages yet</li>
       ) : (
         messages.map((message) => (
           <MessageItem key={message.id} message={message} />

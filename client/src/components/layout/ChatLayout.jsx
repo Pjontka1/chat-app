@@ -1,9 +1,12 @@
+import styles from "./ChatLayout.module.css";
 function ChatLayout({ header, sidebar, main }) {
   return (
-    <div>
-      <section className="logout-section">{header}</section>
-      <aside className="sidebar">{sidebar}</aside>
-      <main className="main-panel">{main}</main>
+    <div className={styles.chatLayout}>
+      <section className={styles.logoutSection}>{header}</section>
+      <div className={styles.chatBody}>
+        <aside className={styles.sidebar}>{sidebar}</aside>
+        <main className={styles.mainPanel}>{main}</main>
+      </div>
     </div>
   );
 }
