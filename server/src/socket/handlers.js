@@ -49,6 +49,7 @@ export function registerRoomHandlers(io, socket) {
           id: true,
           content: true,
           createdAt: true,
+          roomId: true,
           user: {
             select: {
               id: true,

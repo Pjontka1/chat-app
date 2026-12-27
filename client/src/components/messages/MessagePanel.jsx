@@ -1,5 +1,7 @@
 import MessageItem from "./MessageItem.jsx";
+import MessageComposer from "./MessageComposer.jsx";
 import styles from "./MessagePanel.module.css";
+import { useEffect, useRef } from "react";
 
 function MessagePanel({
   selectedRoomId,
@@ -7,11 +9,24 @@ function MessagePanel({
   messagesLoading,
   messagesError,
   roomName,
+  onSubmit,
+  onChange,
+  value,
+  isSending,
+  sendError,
 }) {
+  const listRef = useRef(null);
+
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    }
+  }, [messages]);
+
   return (
     <div className={styles.outer}>
       {roomName && <h1 className={styles.header}>{roomName}</h1>}
-      <ul className={styles.messages}>
+      <ul ref={listRef} className={styles.messages}>
         {selectedRoomId === null ? (
           <li className={styles.sign}>Select a room</li>
         ) : messagesLoading ? (
@@ -26,6 +41,15 @@ function MessagePanel({
           ))
         )}
       </ul>
+      {selectedRoomId !== null && (
+        <MessageComposer
+          onChange={onChange}
+          value={value}
+          onSubmit={onSubmit}
+          isSending={isSending}
+          sendError={sendError}
+        />
+      )}
     </div>
   );
 }
