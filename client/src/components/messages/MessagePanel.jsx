@@ -1,4 +1,5 @@
 import MessageItem from "./MessageItem.jsx";
+import MessageComposer from "./MessageComposer.jsx";
 import styles from "./MessagePanel.module.css";
 
 function MessagePanel({
@@ -7,6 +8,11 @@ function MessagePanel({
   messagesLoading,
   messagesError,
   roomName,
+  onSubmit,
+  onChange,
+  value,
+  isSending,
+  sendError,
 }) {
   return (
     <div className={styles.outer}>
@@ -26,6 +32,15 @@ function MessagePanel({
           ))
         )}
       </ul>
+      {selectedRoomId !== null && (
+        <MessageComposer
+          onChange={onChange}
+          value={value}
+          onSubmit={onSubmit}
+          isSending={isSending}
+          sendError={sendError}
+        />
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useAuth } from "../context/AuthContext.jsx";
 import ApiError from "../api/ApiError.js";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import * as roomsApi from "../api/rooms.js";
 import Header from "../components/headers/Header.jsx";
 import MessagePanel from "../components/messages/MessagePanel.jsx";
@@ -21,6 +21,7 @@ function ChatPage() {
   const [roomsError, setRoomsError] = useState(null);
   const [selectedRoomId, setSelectedRoomId] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [newMessage, setNewMessage] = useState("");
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState(null);
   const [createForm, setCreateForm] = useState({
@@ -31,16 +32,20 @@ function ChatPage() {
   const [createError, setCreateError] = useState(null);
   const [joiningRoomId, setJoiningRoomId] = useState(null);
   const [joinError, setJoinError] = useState(null);
-
+  const [sendError, setSendError] = useState(null);
+  const [isSending, setIsSending] = useState(false);
   const { socket } = useSocket();
+  const currentSelectedRoomId = useRef(selectedRoomId);
 
   const handleJoin = async (roomId) => {
     setJoinError(null);
+
     setJoiningRoomId(roomId);
 
     try {
       const joinedRoom = await roomsApi.join(roomId);
       setSelectedRoomId(joinedRoom.id);
+
       const rooms = await roomsApi.list();
       setMyRooms(rooms.myRooms);
       setPublicRooms(rooms.publicRooms);
@@ -97,6 +102,15 @@ function ChatPage() {
       setIsCreating(false);
     }
   };
+
+  useEffect(() => {
+    function roomChange() {
+      setSendError(null);
+      setNewMessage("");
+      currentSelectedRoomId.current = selectedRoomId;
+    }
+    roomChange();
+  }, [selectedRoomId]);
 
   useEffect(() => {
     async function getRoomList() {
@@ -197,6 +211,36 @@ function ChatPage() {
 
   const room = myRooms.find((room) => room.id === selectedRoomId);
 
+  const handleSendMessage = () => {
+    if (isSending) {
+      return;
+    }
+    if (newMessage.trim() === "") {
+      return;
+    }
+    const roomId = currentSelectedRoomId.current;
+    setSendError(null);
+    setIsSending(true);
+    socket.emit(
+      "sendMessage",
+      { roomId: selectedRoomId, content: newMessage },
+      (ack) => {
+        if (ack.ok) {
+          setIsSending(false);
+          if (roomId === currentSelectedRoomId.current) {
+            setNewMessage("");
+            setSendError(null);
+          }
+        } else {
+          setIsSending(false);
+          if (roomId === currentSelectedRoomId.current) {
+            setSendError({ message: ack.message });
+          }
+        }
+      },
+    );
+  };
+
   return (
     <ChatLayout
       header={
@@ -247,6 +291,11 @@ function ChatPage() {
             messagesLoading={messagesLoading}
             messagesError={messagesError}
             roomName={room?.name}
+            onSubmit={handleSendMessage}
+            onChange={(e) => setNewMessage(e.target.value)}
+            value={newMessage}
+            isSending={isSending}
+            sendError={sendError}
           />
         </>
       }
