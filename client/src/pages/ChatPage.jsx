@@ -172,6 +172,29 @@ function ChatPage() {
     return cleanup;
   }, [selectedRoomId, socket]);
 
+  useEffect(() => {
+    if (selectedRoomId === null) {
+      return;
+    }
+    function handleNewMessage(message) {
+      if (message.roomId !== selectedRoomId) {
+        return;
+      } else
+        setMessages((current) => {
+          if (current.some((text) => text.id === message.id)) {
+            return current;
+          } else {
+            return [...current, message];
+          }
+        });
+    }
+    function cleanup() {
+      socket.off("newMessage", handleNewMessage);
+    }
+    socket.on("newMessage", handleNewMessage);
+    return cleanup;
+  }, [socket, selectedRoomId]);
+
   const room = myRooms.find((room) => room.id === selectedRoomId);
 
   return (
