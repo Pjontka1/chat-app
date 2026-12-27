@@ -2,7 +2,7 @@
 
 Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL and React.
 
-> **Status:** work in progress. Backend foundation, database schema, authentication, the rooms REST API, a **preliminary** React UI for auth and rooms, and the Socket.IO **server** are done. The rooms UI can list, create and join rooms and read message history over REST. The Socket.IO server can authenticate a connection, join a room and broadcast saved messages. The React client does not use sockets yet, so live updates in the browser come in the next step.
+> **Status:** work in progress. Backend foundation, database schema, authentication, the rooms REST API, the React UI, the Socket.IO server and the Socket.IO client are done. Users can log in, browse rooms, read history over REST, and send or receive live messages in the open room.
 
 ## Roadmap
 
@@ -10,9 +10,9 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 - [x] Authentication (register, login, logout, JWT in httpOnly cookie)
 - [x] Rooms REST API (create, list, join, message history) and global error handling
 - [x] Frontend auth (React + Vite): session context, route guards, login/register/logout
-- [x] Frontend rooms UI, preliminary (list, create, join, message history over REST)
+- [x] Frontend rooms UI (list, create, join, message history over REST)
 - [x] Socket.IO server (cookie auth, join room, save and broadcast messages)
-- [ ] Socket.IO client (live messages in the React UI)
+- [x] Socket.IO client (live messages in the React UI)
 - [ ] Security and validation (Zod, rate limiting, Helmet)
 - [ ] Cursor-based pagination of message history
 - [ ] Typing indicator, online users, unread counters
@@ -28,8 +28,8 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 | Database       | PostgreSQL, Prisma 7 (with `@prisma/adapter-pg`) |
 | Authentication | JWT (`jsonwebtoken`), `bcrypt`, `cookie-parser`  |
 | Validation     | Zod                                              |
-| Frontend       | React (Vite), React Router                       |
-| Planned        | socket.io-client, Vitest                         |
+| Frontend       | React (Vite), React Router, socket.io-client     |
+| Planned        | Vitest                                           |
 
 ## Project structure
 
@@ -71,11 +71,16 @@ client/
       client.js            # shared fetch wrapper (credentials, JSON, ApiError)
       auth.js              # login, register, logout, getMe
       rooms.js             # list, create, join, message history
+    socket/
+      client.js            # single Socket.IO client, withCredentials, autoConnect off
     context/
       AuthContext.jsx      # session state, hydration via /auth/me, useAuth
+      SocketContext.jsx    # connect after login, disconnect after logout, useSocket
     components/
       ProtectedRoute.jsx   # redirects guests to /login
       GuestRoute.jsx       # redirects authenticated users to /
+      headers/
+        Header.jsx         # chat header and logout
       layout/
         ChatLayout.jsx     # header, sidebar and main panel slots
       rooms/
@@ -83,18 +88,19 @@ client/
         MyRoomList.jsx
         PublicRoomList.jsx
       messages/
-        MessagePanel.jsx
+        MessagePanel.jsx   # history, live list, composer, autoscroll
         MessageItem.jsx
+        MessageComposer.jsx
     pages/
       LoginPage.jsx
       RegisterPage.jsx
-      ChatPage.jsx         # rooms state, REST calls, composes the chat layout
+      ChatPage.jsx         # rooms state, REST history, socket join/send/receive
       AuthPages.module.css # shared login/register styles
     styles/
       tokens.css           # colors, type scale, spacing
       base.css             # reset and shared element defaults
     App.jsx                # route tree with layout guards
-    main.jsx               # BrowserRouter + AuthProvider
+    main.jsx               # BrowserRouter + AuthProvider + SocketProvider
 ```
 
 Each chat component keeps its own `*.module.css` next to the JSX file.
@@ -154,7 +160,7 @@ npm install
 cp .env.example .env
 ```
 
-`.env` must set `VITE_API_URL` to the API origin (default `http://localhost:3000`). The client fails fast at startup if this variable is missing or empty.
+`.env` must set `VITE_API_URL` to the API origin (default `http://localhost:3000`). The client fails fast at startup if this variable is missing or empty. The Socket.IO client uses the same origin.
 
 Start Vite:
 
@@ -163,6 +169,8 @@ npm run dev
 ```
 
 Open `http://localhost:5173`. Keep both processes running while developing.
+
+To try live chat, use two separate sessions (a normal window and a private window, or two browsers). Two tabs of the same browser share the auth cookie.
 
 ### Environment variables
 
@@ -180,9 +188,9 @@ Open `http://localhost:5173`. Keep both processes running while developing.
 
 #### Client (`client/.env`)
 
-| Variable       | Description                                    | Example                 |
-| -------------- | ---------------------------------------------- | ----------------------- |
-| `VITE_API_URL` | API origin used by `fetch` (no trailing slash) | `http://localhost:3000` |
+| Variable       | Description                                      | Example                 |
+| -------------- | ------------------------------------------------ | ----------------------- |
+| `VITE_API_URL` | API and Socket.IO origin (no trailing slash)     | `http://localhost:3000` |
 
 Vite only exposes variables prefixed with `VITE_` to the browser bundle.
 
@@ -268,6 +276,7 @@ Every error response has a `message`. Validation and conflict errors also includ
 2. `401` from `/auth/me` means a guest: `user` stays `null`. Other errors are logged; the app does not crash.
 3. `login` / `register` / `logout` go through `api/auth.js` → `apiFetch`. Successful login sets `user` in context; register does not (the user is sent to `/login` with a success message in navigation `state`). Logout clears `user`; `ProtectedRoute` then sends the browser to `/login`.
 4. `ProtectedRoute` wraps `/`. `GuestRoute` wraps `/login` and `/register`. Neither page calls `navigate` after login or logout; the guards react to `user` changing.
+5. `SocketProvider` sits inside `AuthProvider`. After `/auth/me` finishes, a logged-in user connects the socket. Logout disconnects it.
 
 ## Rooms
 
@@ -276,19 +285,19 @@ Every error response has a `message`. Validation and conflict errors also includ
 3. `POST /rooms/:id/join` validates the id, then checks in order: the room exists (`404`), it is public (`403`), the user is not already a member (`409`). Only then is the membership created.
 4. `GET /rooms/:id/messages` checks that the room exists (`404`) and that the user is a member (`403`), then returns the latest 50 messages.
 
-### Preliminary rooms UI
-
-This screen is a first working version, not the final chat. It is enough to browse rooms and read history. Live delivery is not wired into React yet.
+### Chat UI
 
 After login, `/` shows a sidebar and a message panel:
 
-- **My rooms** lists rooms the user already belongs to. Selecting one loads the last 50 messages from `GET /rooms/:id/messages`.
+- **My rooms** lists rooms the user already belongs to. Selecting one loads the last 50 messages from `GET /rooms/:id/messages` and joins the Socket.IO room.
 - **Public rooms** lists public rooms the user has not joined. **Join** calls `POST /rooms/:id/join`, then reloads both lists and opens the room. A `409` (already a member) is treated as success: the lists refresh and the room opens.
 - **Create room** posts `{ name, isPrivate }`. On success the form is cleared, the lists are reloaded and the new room is selected.
-- History is read-only. There is no message composer yet, so test messages have to be inserted in the database (for example with Prisma Studio).
+- The composer sends `{ roomId, content }` with `sendMessage`. An empty or whitespace-only message is not sent. The field clears only after a successful ack.
+- Incoming `newMessage` events are appended if they belong to the open room and that `id` is not already on the list.
+- The message list scrolls to the latest message after history loads and after a new message arrives.
 - If a message author was deleted, the UI shows `Unknown`.
 
-`ChatPage` owns the rooms state and API calls. `ChatLayout` only places the header, sidebar and main panel. Message fetching ignores stale responses when the user switches rooms quickly.
+`ChatPage` owns the rooms state, REST calls and socket events. `ChatLayout` only places the header, sidebar and main panel. Message fetching ignores stale responses when the user switches rooms quickly.
 
 ## Socket.IO server
 
@@ -315,9 +324,19 @@ A missing or invalid token rejects the connection. There is no JSON `401` on thi
 
 Socket.IO room names are strings. The server always uses `room:<roomId>` so `join` and `emit` hit the same room.
 
-`joinRoom` and `sendMessage` both check membership with `findRoomMember`. A previous `joinRoom` is not treated as proof. `sendMessage` trims `content`, rejects an empty string, writes the row first, and only then emits `newMessage`. The emitted object matches the REST history shape: `id`, `content`, `createdAt`, `user: { id, username }`.
+`joinRoom` and `sendMessage` both check membership with `findRoomMember`. A previous `joinRoom` is not treated as proof. `sendMessage` trims `content`, rejects an empty string, writes the row first, and only then emits `newMessage`. The emitted object contains `id`, `roomId`, `content`, `createdAt` and `user: { id, username }`. REST history still omits `roomId`, because that request is already scoped to one room.
 
-The React client does not connect yet. Until that lands, the server can be tested with two Socket.IO clients (for example Postman): log in over REST, send `Cookie: token=<jwt>`, join the same room, then send a message from one client and watch `newMessage` on both.
+## Socket.IO client
+
+`client/src/socket/client.js` creates one socket for `VITE_API_URL` with `withCredentials: true` and `autoConnect: false`. The browser then sends the httpOnly `token` cookie on the handshake. The socket does not connect on import, so `/login` does not start a handshake without a session.
+
+`SocketProvider` waits until auth `loading` is `false`. If `user` is set, it calls `socket.connect()`. Otherwise it calls `socket.disconnect()`. Cleanup also disconnects, which matters in React Strict Mode.
+
+When a room is selected, `ChatPage` emits `joinRoom`. If the socket is not connected yet, the same join runs again on the `connect` event. The listener is removed in the effect cleanup.
+
+`newMessage` is ignored when `message.roomId` is not the open room. The socket can stay in previously joined rooms, so the client filters by `roomId` and skips duplicate `id`s.
+
+The sender also receives `newMessage`. The UI does not append a second copy from the ack. The ack only reports success or failure: success clears the composer, failure shows `ack.message`.
 
 ## Error handling
 
@@ -329,6 +348,7 @@ The React client does not connect yet. Until that lands, the server can be teste
   - anything else: the full error is logged on the server, the client only gets `500 Internal server error`.
 - Express 5 forwards errors thrown in async route handlers to the error handler automatically, so routes do not need their own `try/catch` unless they handle a specific error.
 - On the client, `apiFetch` turns non-OK responses into `ApiError` with the same `{ message, errors }` shape. `204 No Content` (logout) returns `null` without calling `response.json()`.
+- A failed `sendMessage` ack is stored as `{ message }` and shown next to the composer.
 
 ## Database schema
 
@@ -444,7 +464,7 @@ erDiagram
 
 **Rooms state stays on the chat page.** Session data lives in `AuthContext`. Room lists, the selected room and message history are local to `ChatPage` and passed down as props. Child components render UI and report events; they do not call the rooms API themselves.
 
-**REST history before sockets.** The preliminary UI loads the last 50 messages over HTTP. The Socket.IO server can already save and broadcast messages, but the React panel still refreshes history only when a room is selected.
+**REST history plus live sockets.** Opening a room still loads the last 50 messages over HTTP. After that, `newMessage` appends live traffic. The sender waits for the broadcast instead of inserting a local copy from the ack.
 
 **Ignore stale message responses.** Switching rooms quickly can finish the first request after the second. The messages effect sets a `cancelled` flag in its cleanup and writes state only if that request is still current.
 
@@ -457,3 +477,9 @@ erDiagram
 **Save first, then broadcast.** `sendMessage` writes the row, then emits `newMessage`. If the insert fails, nothing is broadcast. Offline clients still recover the message later from REST history.
 
 **Membership is checked on every socket event.** Joining a Socket.IO room only controls who receives broadcasts. It is not authorization. `joinRoom` and `sendMessage` both call `findRoomMember` and refuse non-members.
+
+**One client socket, connected only with a session.** The client socket is created once with `autoConnect: false`. `SocketProvider` connects after login and disconnects after logout, so a guest page does not open a handshake.
+
+**Live messages are filtered by `roomId`.** Selecting another room does not leave the previous Socket.IO room. `newMessage` includes `roomId`, and the open panel ignores events from other rooms and duplicate ids.
+
+**Composer state stays on the chat page.** The draft, send error and sending flag live in `ChatPage`, the same pattern as the create-room form. The composer only renders the field and reports submit.
