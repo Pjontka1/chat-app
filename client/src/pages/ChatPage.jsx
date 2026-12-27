@@ -8,6 +8,7 @@ import CreateRoomForm from "../components/rooms/CreateRoomForm.jsx";
 import MyRoomList from "../components/rooms/MyRoomList.jsx";
 import PublicRoomList from "../components/rooms/PublicRoomList.jsx";
 import ChatLayout from "../components/layout/ChatLayout.jsx";
+import { useSocket } from "../context/SocketContext.jsx";
 function ChatPage() {
   const auth = useAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -30,6 +31,8 @@ function ChatPage() {
   const [createError, setCreateError] = useState(null);
   const [joiningRoomId, setJoiningRoomId] = useState(null);
   const [joinError, setJoinError] = useState(null);
+
+  const { socket } = useSocket();
 
   const handleJoin = async (roomId) => {
     setJoinError(null);
@@ -149,6 +152,25 @@ function ChatPage() {
       cancelled = true;
     };
   }, [selectedRoomId]);
+
+  useEffect(() => {
+    if (selectedRoomId === null) {
+      return;
+    }
+    function joinRoom() {
+      socket.emit("joinRoom", selectedRoomId, (callback) => {
+        console.log(callback);
+      });
+    }
+    if (socket.connected) {
+      joinRoom();
+    }
+    function cleanup() {
+      socket.off("connect", joinRoom);
+    }
+    socket.on("connect", joinRoom);
+    return cleanup;
+  }, [selectedRoomId, socket]);
 
   const room = myRooms.find((room) => room.id === selectedRoomId);
 
