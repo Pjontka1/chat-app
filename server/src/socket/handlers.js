@@ -2,55 +2,67 @@ import findRoomMember from "../services/rooms.js";
 import prisma from "../lib/prisma.js";
 import { sendMessageSchema, joinRoomSchema } from "../schemas/socket.js";
 import { formatZodError } from "../lib/validation.js";
+import { canSend } from "./messageRateLimit.js";
 
 export function registerRoomHandlers(io, socket) {
   socket.on("joinRoom", async (roomId, ack) => {
-    const result = joinRoomSchema.safeParse(roomId);
-    if (!result.success) {
-      const errorResponse = formatZodError(result.error);
-      const firstError = Object.values(errorResponse.errors).flat()[0];
-      return checkAck(
-        false,
-        ack,
-        firstError ? firstError : errorResponse.message,
-      );
+    try {
+      const result = joinRoomSchema.safeParse(roomId);
+      if (!result.success) {
+        const errorResponse = formatZodError(result.error);
+        const firstError = Object.values(errorResponse.errors).flat()[0];
+        return checkAck(
+          false,
+          ack,
+          firstError ? firstError : errorResponse.message,
+        );
+      }
+      const numericRoomId = result.data;
+
+      const userId = socket.data.userId;
+
+      const member = await findRoomMember(userId, numericRoomId);
+
+      if (member === null) {
+        return checkAck(false, ack, "No room member");
+      }
+      joinRoom(socket, numericRoomId);
+      return checkAck(true, ack);
+    } catch (err) {
+      console.error(err);
+      checkAck(false, ack, "Error in joining room");
     }
-    const numericRoomId = result.data;
-
-    const userId = socket.data.userId;
-
-    const member = await findRoomMember(userId, numericRoomId);
-
-    if (member === null) {
-      return checkAck(false, ack, "No room member");
-    }
-    joinRoom(socket, numericRoomId);
-    return checkAck(true, ack);
   });
 
   socket.on("sendMessage", async (payload, ack) => {
-    const result = sendMessageSchema.safeParse(payload);
-    if (!result.success) {
-      const errorResponse = formatZodError(result.error);
-      const firstError = Object.values(errorResponse.errors).flat()[0];
-      return checkAck(
-        false,
-        ack,
-        firstError ? firstError : errorResponse.message,
-      );
-    }
-
-    const numericRoomId = result.data.roomId;
-
-    const content = result.data.content;
-
-    const userId = socket.data.userId;
-
-    const member = await findRoomMember(userId, numericRoomId);
-    if (member === null) {
-      return checkAck(false, ack, "No room member");
-    }
     try {
+      const result = sendMessageSchema.safeParse(payload);
+      if (!result.success) {
+        const errorResponse = formatZodError(result.error);
+        const firstError = Object.values(errorResponse.errors).flat()[0];
+        return checkAck(
+          false,
+          ack,
+          firstError ? firstError : errorResponse.message,
+        );
+      }
+
+      const numericRoomId = result.data.roomId;
+
+      const content = result.data.content;
+
+      const userId = socket.data.userId;
+
+      const member = await findRoomMember(userId, numericRoomId);
+      if (member === null) {
+        return checkAck(false, ack, "No room member");
+      }
+
+      const sendAllowed = canSend(userId);
+      if (!sendAllowed) {
+        return checkAck(false, ack, "Too many messages");
+      }
+
       const message = await prisma.message.create({
         data: {
           content: content,
@@ -73,6 +85,7 @@ export function registerRoomHandlers(io, socket) {
       io.to(`room:${numericRoomId}`).emit("newMessage", message);
       return checkAck(true, ack);
     } catch (error) {
+      console.error(error);
       return checkAck(false, ack, "Error in sending message");
     }
   });
