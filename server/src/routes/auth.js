@@ -4,6 +4,7 @@ import { formatZodError } from "../lib/validation.js";
 import { getDuplicatedField } from "../lib/prismaErrors.js";
 import { Prisma } from "../generated/prisma/client.ts";
 import prisma from "../lib/prisma.js";
+import { limiter } from "../middleware/rateLimit.js";
 import bcrypt from "bcrypt";
 import requireAuth from "../middleware/requireAuth.js";
 import {
@@ -21,7 +22,7 @@ const DUPLICATE_MESSAGES = {
   email: "Email is already used!",
 };
 
-router.post("/register", async (req, res) => {
+router.post("/register", limiter, async (req, res) => {
   const result = registerSchema.safeParse(req.body);
   if (!result.success) {
     const errorResponse = formatZodError(result.error);
@@ -66,7 +67,7 @@ router.post("/register", async (req, res) => {
   }
 });
 
-router.post("/login", async (req, res) => {
+router.post("/login", limiter, async (req, res) => {
   const result = loginSchema.safeParse(req.body);
   if (!result.success) {
     const errorResponse = formatZodError(result.error);
