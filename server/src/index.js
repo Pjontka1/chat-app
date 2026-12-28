@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import http from "node:http";
+import helmet from "helmet";
 import prisma from "./lib/prisma.js";
 import router from "./routes/auth.js";
 import notFound from "./middleware/notFound.js";
@@ -23,6 +24,7 @@ createSocketServer(httpServer, clientURL);
 app.use(cors({ origin: clientURL, credentials: true }));
 app.use(cookieParser());
 app.use(express.json());
+app.use(helmet());
 
 app.use("/auth", authRouter);
 

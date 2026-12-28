@@ -2,7 +2,7 @@
 
 Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL and React.
 
-> **Status:** work in progress. Backend foundation, database schema, authentication, the rooms REST API, the React UI, the Socket.IO server and the Socket.IO client are done. Users can log in, browse rooms, read history over REST, and send or receive live messages in the open room.
+> **Status:** work in progress. Backend foundation, database schema, authentication, the rooms REST API, the React UI, the Socket.IO server, the Socket.IO client, and Day 8 security (Zod on sockets, Helmet, rate limiting) are done. Users can log in, browse rooms, read history over REST, and send or receive live messages in the open room. Spam is limited and invalid socket payloads are rejected without crashing the server.
 
 ## Roadmap
 
@@ -13,7 +13,7 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 - [x] Frontend rooms UI (list, create, join, message history over REST)
 - [x] Socket.IO server (cookie auth, join room, save and broadcast messages)
 - [x] Socket.IO client (live messages in the React UI)
-- [ ] Security and validation (Zod, rate limiting, Helmet)
+- [x] Security and validation (Zod, rate limiting, Helmet)
 - [ ] Cursor-based pagination of message history
 - [ ] Typing indicator, online users, unread counters
 - [ ] Reconnect handling and optimistic UI
@@ -22,14 +22,14 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 
 ## Tech stack
 
-| Layer          | Technology                                       |
-| -------------- | ------------------------------------------------ |
-| Backend        | Node.js, Express 5, Socket.IO                    |
-| Database       | PostgreSQL, Prisma 7 (with `@prisma/adapter-pg`) |
-| Authentication | JWT (`jsonwebtoken`), `bcrypt`, `cookie-parser`  |
-| Validation     | Zod                                              |
-| Frontend       | React (Vite), React Router, socket.io-client     |
-| Planned        | Vitest                                           |
+| Layer          | Technology                                                |
+| -------------- | --------------------------------------------------------- |
+| Backend        | Node.js, Express 5, Socket.IO, Helmet, express-rate-limit |
+| Database       | PostgreSQL, Prisma 7 (with `@prisma/adapter-pg`)          |
+| Authentication | JWT (`jsonwebtoken`), `bcrypt`, `cookie-parser`           |
+| Validation     | Zod                                                       |
+| Frontend       | React (Vite), React Router, socket.io-client              |
+| Planned        | Vitest                                                    |
 
 ## Project structure
 
@@ -50,6 +50,7 @@ server/
     schemas/
       auth.js              # Zod schemas (register, login)
       rooms.js             # Zod schemas (create room, room id param)
+      socket.js            # Zod schemas (joinRoom, sendMessage)
     routes/
       auth.js              # authentication routes
       rooms.js             # rooms routes
@@ -59,10 +60,12 @@ server/
       requireAuth.js       # protects routes, sets req.user
       notFound.js          # 404 for unknown routes
       errorHandler.js      # global error handler, consistent JSON errors
+      rateLimit.js         # IP rate limit for login and register
     socket/
       index.js             # creates the Socket.IO server, CORS, auth and connection hook
       auth.js              # reads the JWT cookie from the handshake
       handlers.js          # joinRoom and sendMessage
+      messageRateLimit.js  # in-memory per-user limit for sendMessage
 client/
   .env.example             # VITE_API_URL
   src/
@@ -89,7 +92,7 @@ client/
         PublicRoomList.jsx
       messages/
         MessagePanel.jsx   # history, live list, composer, autoscroll
-        MessageItem.jsx
+        MessageItem.jsx    # renders message text as React children
         MessageComposer.jsx
     pages/
       LoginPage.jsx
@@ -188,9 +191,9 @@ To try live chat, use two separate sessions (a normal window and a private windo
 
 #### Client (`client/.env`)
 
-| Variable       | Description                                      | Example                 |
-| -------------- | ------------------------------------------------ | ----------------------- |
-| `VITE_API_URL` | API and Socket.IO origin (no trailing slash)     | `http://localhost:3000` |
+| Variable       | Description                                  | Example                 |
+| -------------- | -------------------------------------------- | ----------------------- |
+| `VITE_API_URL` | API and Socket.IO origin (no trailing slash) | `http://localhost:3000` |
 
 Vite only exposes variables prefixed with `VITE_` to the browser bundle.
 
@@ -218,8 +221,8 @@ All `/rooms` endpoints require authentication (the auth cookie) and return `401`
 | Method | Endpoint              | Auth | Description                                                                                                                                                                |
 | ------ | --------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/health`             | no   | Checks the server and the database connection. Returns `200` when the database is reachable, `503` otherwise.                                                              |
-| POST   | `/auth/register`      | no   | Creates an account. Returns `201` with the user, `400` on invalid data, `409` if username or email is taken.                                                               |
-| POST   | `/auth/login`         | no   | Logs in with username or email plus password. Sets the auth cookie. Returns `200` with the user, `400` on invalid data, `401` on wrong credentials.                        |
+| POST   | `/auth/register`      | no   | Creates an account. Returns `201` with the user, `400` on invalid data, `409` if username or email is taken. Rate limited by IP.                                           |
+| POST   | `/auth/login`         | no   | Logs in with username or email plus password. Sets the auth cookie. Returns `200` with the user, `400` on invalid data, `401` on wrong credentials. Rate limited by IP.    |
 | POST   | `/auth/logout`        | no   | Clears the auth cookie. Returns `204`.                                                                                                                                     |
 | GET    | `/auth/me`            | yes  | Returns the currently logged-in user. Returns `401` without a valid cookie.                                                                                                |
 | POST   | `/rooms`              | yes  | Creates a room; the creator becomes its `OWNER`. Returns `201` with the room, `400` on invalid data.                                                                       |
@@ -227,7 +230,7 @@ All `/rooms` endpoints require authentication (the auth cookie) and return `401`
 | POST   | `/rooms/:id/join`     | yes  | Joins a public room as `MEMBER`. Returns `201` with the room, `400` on an invalid id, `404` if the room does not exist, `403` if it is private, `409` if already a member. |
 | GET    | `/rooms/:id/messages` | yes  | Returns `200` with the last 50 messages, oldest first. `400` on an invalid id, `404` if the room does not exist, `403` if the user is not a member.                        |
 
-Any unknown route returns `404`, malformed JSON in a request body returns `400`, and unexpected server errors return `500` with a generic message.
+Any unknown route returns `404`, malformed JSON in a request body returns `400`, and unexpected server errors return `500` with a generic message. Too many login or register attempts from the same IP return `429` with `{ "message": "Too many requests, try again in 15 minutes" }`.
 
 ### Request bodies
 
@@ -296,6 +299,7 @@ After login, `/` shows a sidebar and a message panel:
 - Incoming `newMessage` events are appended if they belong to the open room and that `id` is not already on the list.
 - The message list scrolls to the latest message after history loads and after a new message arrives.
 - If a message author was deleted, the UI shows `Unknown`.
+- Message text is rendered as React children (`{message.content}`). The UI does not use `dangerouslySetInnerHTML`, so React escapes HTML in the content.
 
 `ChatPage` owns the rooms state, REST calls and socket events. `ChatLayout` only places the header, sidebar and main panel. Message fetching ignores stale responses when the user switches rooms quickly.
 
@@ -324,7 +328,9 @@ A missing or invalid token rejects the connection. There is no JSON `401` on thi
 
 Socket.IO room names are strings. The server always uses `room:<roomId>` so `join` and `emit` hit the same room.
 
-`joinRoom` and `sendMessage` both check membership with `findRoomMember`. A previous `joinRoom` is not treated as proof. `sendMessage` trims `content`, rejects an empty string, writes the row first, and only then emits `newMessage`. The emitted object contains `id`, `roomId`, `content`, `createdAt` and `user: { id, username }`. REST history still omits `roomId`, because that request is already scoped to one room.
+`joinRoom` and `sendMessage` both check membership with `findRoomMember`. A previous `joinRoom` is not treated as proof. `sendMessage` validates the payload with Zod, trims `content`, rejects an empty string or a string longer than 500 characters, writes the row first, and only then emits `newMessage`. The emitted object contains `id`, `roomId`, `content`, `createdAt` and `user: { id, username }`. REST history still omits `roomId`, because that request is already scoped to one room.
+
+Invalid payloads, a missing membership, a rate-limit hit, or an unexpected handler error all return `{ ok: false, message }` through the ack. The handler catches the error, logs it on the server, and does not crash the process.
 
 ## Socket.IO client
 
@@ -338,6 +344,23 @@ When a room is selected, `ChatPage` emits `joinRoom`. If the socket is not conne
 
 The sender also receives `newMessage`. The UI does not append a second copy from the ack. The ack only reports success or failure: success clears the composer, failure shows `ack.message`.
 
+## Security and validation
+
+Socket events do not pass through Express body parsers, so `joinRoom` and `sendMessage` validate their payloads with Zod in `server/src/schemas/socket.js`:
+
+- `joinRoom`: `roomId` is coerced to a positive integer.
+- `sendMessage`: `roomId` is a positive integer; `content` is a trimmed string, 1 to 500 characters.
+
+A failed parse returns the first field error through the ack. The handler then checks membership. Only after that does `sendMessage` apply the per-user message limit.
+
+`server/src/socket/messageRateLimit.js` keeps an in-memory map of user id to recent send timestamps. A user may send at most 5 messages in 5 seconds, counting every tab of that account. The 6th message in the window is rejected with `{ ok: false, message: "Too many messages" }` and is not saved or broadcast. The map lives in process memory, so a restart clears it and a second server process would not share it.
+
+`POST /auth/login` and `POST /auth/register` use `express-rate-limit`: at most 10 requests per IP in 15 minutes. The limiter returns JSON `{ message }` so the client can parse the error the same way as other API failures.
+
+`helmet()` is mounted on Express and sets standard security headers on REST responses, including `X-Content-Type-Options: nosniff`.
+
+On the client, message content is rendered as text. React escapes it. The app does not use `dangerouslySetInnerHTML`.
+
 ## Error handling
 
 - Routes throw an `HttpError` (status, message and optional field errors) instead of building error responses by hand.
@@ -347,6 +370,7 @@ The sender also receives `newMessage`. The UI does not append a second copy from
   - malformed JSON body (`entity.parse.failed` from `express.json()`): `400 Invalid JSON`,
   - anything else: the full error is logged on the server, the client only gets `500 Internal server error`.
 - Express 5 forwards errors thrown in async route handlers to the error handler automatically, so routes do not need their own `try/catch` unless they handle a specific error.
+- Socket handlers wrap `joinRoom` and `sendMessage` in `try/catch`. Unexpected errors are logged with `console.error`. The client gets a generic ack message (`Error in joining room` or `Error in sending message`) instead of a stack trace.
 - On the client, `apiFetch` turns non-OK responses into `ApiError` with the same `{ message, errors }` shape. `204 No Content` (logout) returns `null` without calling `response.json()`.
 - A failed `sendMessage` ack is stored as `{ message }` and shown next to the composer.
 
@@ -483,3 +507,15 @@ erDiagram
 **Live messages are filtered by `roomId`.** Selecting another room does not leave the previous Socket.IO room. `newMessage` includes `roomId`, and the open panel ignores events from other rooms and duplicate ids.
 
 **Composer state stays on the chat page.** The draft, send error and sending flag live in `ChatPage`, the same pattern as the create-room form. The composer only renders the field and reports submit.
+
+**Socket payloads are validated with Zod.** Express middleware does not see Socket.IO events. `joinRoom` and `sendMessage` parse their own payloads and reject bad types, empty content and messages over 500 characters through the ack.
+
+**Socket handlers catch their own errors.** An unexpected exception in `joinRoom` or `sendMessage` is logged on the server. The client receives a generic ack failure, and the process keeps running.
+
+**Message rate limit is per user, in memory.** The limit keys on `userId`, not `socket.id`, so opening a second tab does not double the allowance. Five messages in five seconds is enough for normal chat and blocks a tight spam loop. The store is a process-local `Map`, which is enough for a single local server.
+
+**Auth routes are rate limited by IP.** Login and register are the unauthenticated write endpoints, so they use `express-rate-limit` before the route handler. The JSON error body matches the rest of the API.
+
+**Helmet on Express.** REST responses get standard security headers. Socket.IO handshakes are a separate path; membership checks and JWT auth still apply there.
+
+**React renders message text.** Content is inserted as children, not as HTML. That keeps a message such as `<script>` visible as text instead of running in the page.
