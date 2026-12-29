@@ -34,9 +34,12 @@ function ChatPage() {
   const [joinError, setJoinError] = useState(null);
   const [sendError, setSendError] = useState(null);
   const [isSending, setIsSending] = useState(false);
+  const [hasMore, setHasMore] = useState(null);
   const { socket } = useSocket();
   const currentSelectedRoomId = useRef(selectedRoomId);
+  const loadingOlderRef = useRef(false);
 
+  // Join room handler
   const handleJoin = async (roomId) => {
     setJoinError(null);
 
@@ -64,6 +67,7 @@ function ChatPage() {
     }
   };
 
+  // Logout handler
   const handleLogout = async () => {
     setIsLoggingOut(true);
     setLoggingOutError(null);
@@ -79,6 +83,7 @@ function ChatPage() {
     }
   };
 
+  // Create room form handler
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsCreating(true);
@@ -103,6 +108,7 @@ function ChatPage() {
     }
   };
 
+  // Room change handler
   useEffect(() => {
     function roomChange() {
       setSendError(null);
@@ -112,6 +118,7 @@ function ChatPage() {
     roomChange();
   }, [selectedRoomId]);
 
+  // Room list handler
   useEffect(() => {
     async function getRoomList() {
       try {
@@ -128,6 +135,8 @@ function ChatPage() {
     }
     getRoomList();
   }, []);
+
+  // Message history handler
   useEffect(() => {
     let cancelled = false;
 
@@ -136,6 +145,7 @@ function ChatPage() {
         setMessages([]);
         setMessagesError(null);
         setMessagesLoading(false);
+        setHasMore(false);
 
         return;
       }
@@ -143,10 +153,20 @@ function ChatPage() {
 
       try {
         setMessages([]);
+        setHasMore(false);
         setMessagesError(null);
-        const history = await roomsApi.messages(selectedRoomId);
+        const history = await roomsApi.messages(selectedRoomId, { limit: 30 });
         if (!cancelled) {
-          setMessages(history);
+          setHasMore(history.hasMore);
+          setMessages((current) => [
+            ...history.messages,
+            ...current.filter(
+              (msg) =>
+                !history.messages.some(
+                  (historyMsg) => historyMsg.id === msg.id,
+                ),
+            ),
+          ]);
         }
       } catch (err) {
         if (!cancelled) {
@@ -167,6 +187,7 @@ function ChatPage() {
     };
   }, [selectedRoomId]);
 
+  // Join room socket handler
   useEffect(() => {
     if (selectedRoomId === null) {
       return;
@@ -186,6 +207,7 @@ function ChatPage() {
     return cleanup;
   }, [selectedRoomId, socket]);
 
+  // New message handler
   useEffect(() => {
     if (selectedRoomId === null) {
       return;
@@ -211,6 +233,7 @@ function ChatPage() {
 
   const room = myRooms.find((room) => room.id === selectedRoomId);
 
+  // Send Message handler
   const handleSendMessage = () => {
     if (isSending) {
       return;
@@ -240,6 +263,49 @@ function ChatPage() {
       },
     );
   };
+
+  // Loading older messages
+
+  async function loadOlderMessages() {
+    if (selectedRoomId === null) {
+      return;
+    }
+    if (!hasMore) {
+      return;
+    }
+    if (messages.length === 0) {
+      return;
+    }
+    if (messagesLoading) {
+      return;
+    }
+    if (loadingOlderRef.current) {
+      return;
+    }
+    loadingOlderRef.current = true;
+    const roomId = selectedRoomId;
+    const beforeId = messages[0].id;
+    try {
+      const data = await roomsApi.messages(roomId, {
+        before: beforeId,
+        limit: 30,
+      });
+      if (roomId === currentSelectedRoomId.current) {
+        setHasMore(data.hasMore);
+        setMessages((current) => [
+          ...data.messages,
+          ...current.filter(
+            (msg) =>
+              !data.messages.some((historyMsg) => historyMsg.id === msg.id),
+          ),
+        ]);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      loadingOlderRef.current = false;
+    }
+  }
 
   return (
     <ChatLayout
@@ -296,6 +362,7 @@ function ChatPage() {
             value={newMessage}
             isSending={isSending}
             sendError={sendError}
+            onLoadOlder={loadOlderMessages}
           />
         </>
       }

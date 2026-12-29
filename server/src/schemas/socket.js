@@ -4,7 +4,9 @@ const sendMessageSchema = z.object({
   roomId: z.coerce
     .number("Room id must be a number")
     .int("Room id must be an int type")
-    .positive("Room id must be above 0"),
+    .positive("Room id must be above 0")
+    .max(2147483647, "Room id is too large"),
+
   content: z
     .string("Message content is required")
     .trim()
@@ -15,6 +17,6 @@ const sendMessageSchema = z.object({
 const joinRoomSchema = z.coerce
   .number("Room id must be a number")
   .int("Room id must be an int type")
-  .positive("Room id must be above 0");
-
+  .positive("Room id must be above 0")
+  .max(2147483647, "Room id is too large");
 export { sendMessageSchema, joinRoomSchema };

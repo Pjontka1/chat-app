@@ -13,7 +13,23 @@ const roomIdParamsSchema = z.object({
   id: z.coerce
     .number("Room id must be a number")
     .int("Room id must be an int type")
-    .positive("Room id must be above 0"),
+    .positive("Room id must be above 0")
+    .max(2147483647, "Room id is too large"),
 });
 
-export { createRoomSchema, roomIdParamsSchema };
+const messageHistoryQuerySchema = z.object({
+  before: z.coerce
+    .number("Before must be a number")
+    .int("Before must be an int type")
+    .positive("Before must be above 0")
+    .max(2147483647, "Before is too large")
+    .optional(),
+  limit: z.coerce
+    .number("Limit must be a number")
+    .int("Limit must be an int type")
+    .min(1, "Limit must be at least 1")
+    .max(100, "Limit must be at most 100")
+    .optional(),
+});
+
+export { createRoomSchema, roomIdParamsSchema, messageHistoryQuerySchema };

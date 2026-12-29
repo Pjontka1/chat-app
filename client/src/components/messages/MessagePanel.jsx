@@ -1,7 +1,7 @@
 import MessageItem from "./MessageItem.jsx";
 import MessageComposer from "./MessageComposer.jsx";
 import styles from "./MessagePanel.module.css";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 function MessagePanel({
   selectedRoomId,
@@ -14,19 +14,54 @@ function MessagePanel({
   value,
   isSending,
   sendError,
+  onLoadOlder,
 }) {
   const listRef = useRef(null);
-
-  useEffect(() => {
-    if (listRef.current) {
-      listRef.current.scrollTop = listRef.current.scrollHeight;
+  const prevScrollHeightRef = useRef(null);
+  const firstMessagePrevIdRef = useRef(null);
+  const lastMessagePrevIdRef = useRef(null);
+  useLayoutEffect(() => {
+    const ul = listRef.current;
+    if (!ul) {
+      return;
     }
-  }, [messages]);
+    if (messagesLoading) {
+      prevScrollHeightRef.current = null;
+      firstMessagePrevIdRef.current = null;
+      lastMessagePrevIdRef.current = null;
+      return;
+    }
+    const firstId = messages[0]?.id ?? null;
+    const lastId = messages.at(-1)?.id ?? null;
+    const scrollHeight = ul.scrollHeight;
+
+    if (
+      firstMessagePrevIdRef.current !== null &&
+      firstId !== firstMessagePrevIdRef.current &&
+      lastId === lastMessagePrevIdRef.current
+    ) {
+      const diff = scrollHeight - prevScrollHeightRef.current;
+      ul.scrollTop += diff;
+    } else {
+      ul.scrollTop = ul.scrollHeight;
+    }
+    firstMessagePrevIdRef.current = firstId;
+    lastMessagePrevIdRef.current = lastId;
+    prevScrollHeightRef.current = scrollHeight;
+  }, [messages, messagesLoading]);
 
   return (
     <div className={styles.outer}>
       {roomName && <h1 className={styles.header}>{roomName}</h1>}
-      <ul ref={listRef} className={styles.messages}>
+      <ul
+        onScroll={(e) => {
+          if (e.currentTarget.scrollTop < 50) {
+            onLoadOlder();
+          }
+        }}
+        ref={listRef}
+        className={styles.messages}
+      >
         {selectedRoomId === null ? (
           <li className={styles.sign}>Select a room</li>
         ) : messagesLoading ? (
