@@ -146,7 +146,7 @@ function ChatPage() {
         setMessagesError(null);
         const history = await roomsApi.messages(selectedRoomId);
         if (!cancelled) {
-          setMessages(history);
+          setMessages(history.messages);
         }
       } catch (err) {
         if (!cancelled) {

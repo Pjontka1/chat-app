@@ -14,7 +14,22 @@ export async function join(roomId) {
   const data = await apiFetch(`/rooms/${roomId}/join`, { method: "POST" });
   return data.room;
 }
-export async function messages(roomId) {
-  const data = await apiFetch(`/rooms/${roomId}/messages`, { method: "GET" });
-  return data.messages;
+export async function messages(roomId, { before, limit } = {}) {
+  const params = new URLSearchParams();
+
+  if (before !== null && before !== undefined) {
+    params.set("before", before);
+  }
+  if (limit !== null && limit !== undefined) {
+    params.set("limit", limit);
+  }
+
+  const queryString = params.toString();
+
+  const url = queryString
+    ? `/rooms/${roomId}/messages?${queryString}`
+    : `/rooms/${roomId}/messages`;
+
+  const data = await apiFetch(url, { method: "GET" });
+  return { messages: data.messages, hasMore: data.hasMore };
 }
