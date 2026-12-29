@@ -1,5 +1,9 @@
 import { Router } from "express";
-import { createRoomSchema, roomIdParamsSchema } from "../schemas/rooms.js";
+import {
+  createRoomSchema,
+  roomIdParamsSchema,
+  messageHistoryQuerySchema,
+} from "../schemas/rooms.js";
 import prisma from "../lib/prisma.js";
 import { formatZodError } from "../lib/validation.js";
 import HttpError from "../lib/errors.js";
@@ -125,8 +129,19 @@ roomsRouter.get("/:id/messages", async (req, res) => {
     const error = errorResult.errors;
     throw new HttpError(400, errorMessage, error);
   }
+
+  const resultMessages = messageHistoryQuerySchema.safeParse(req.query);
+  if (!resultMessages.success) {
+    const errorResult = formatZodError(resultMessages.error);
+    const errorMessage = errorResult.message;
+    const error = errorResult.errors;
+    throw new HttpError(400, errorMessage, error);
+  }
+
   const roomId = result.data.id;
   const userId = req.user.id;
+  const { before, limit = 30 } = resultMessages.data;
+
   const room = await prisma.room.findUnique({
     where: {
       id: roomId,
@@ -139,6 +154,18 @@ roomsRouter.get("/:id/messages", async (req, res) => {
   if ((await findRoomMember(userId, roomId)) === null) {
     throw new HttpError(403, "You are not a member of this room");
   }
+  if (before) {
+    const message = await prisma.message.findFirst({
+      where: {
+        id: before,
+        roomId: roomId,
+      },
+      select: { id: true },
+    });
+    if (message === null) {
+      throw new HttpError(400, "Message does not exist");
+    }
+  }
 
   const messages = await prisma.message.findMany({
     where: {
@@ -150,7 +177,11 @@ roomsRouter.get("/:id/messages", async (req, res) => {
       },
       { id: "desc" },
     ],
-    take: 50,
+    take: limit + 1,
+    ...(before && {
+      cursor: { id: before },
+      skip: 1,
+    }),
     select: {
       id: true,
       content: true,
@@ -163,8 +194,12 @@ roomsRouter.get("/:id/messages", async (req, res) => {
       },
     },
   });
+  const hasMore = messages.length > limit;
+  if (hasMore) {
+    messages.pop();
+  }
   messages.reverse();
-  res.status(200).json({ messages });
+  res.status(200).json({ messages, hasMore });
 });
 
 export default roomsRouter;
