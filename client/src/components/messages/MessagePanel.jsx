@@ -1,7 +1,7 @@
 import MessageItem from "./MessageItem.jsx";
 import MessageComposer from "./MessageComposer.jsx";
 import styles from "./MessagePanel.module.css";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 function MessagePanel({
   selectedRoomId,
@@ -17,12 +17,38 @@ function MessagePanel({
   onLoadOlder,
 }) {
   const listRef = useRef(null);
-
-  useEffect(() => {
-    if (listRef.current) {
-      listRef.current.scrollTop = listRef.current.scrollHeight;
+  const prevScrollHeightRef = useRef(null);
+  const firstMessagePrevIdRef = useRef(null);
+  const lastMessagePrevIdRef = useRef(null);
+  useLayoutEffect(() => {
+    const ul = listRef.current;
+    if (!ul) {
+      return;
     }
-  }, [messages]);
+    if (messagesLoading) {
+      prevScrollHeightRef.current = null;
+      firstMessagePrevIdRef.current = null;
+      lastMessagePrevIdRef.current = null;
+      return;
+    }
+    const firstId = messages[0]?.id ?? null;
+    const lastId = messages.at(-1)?.id ?? null;
+    const scrollHeight = ul.scrollHeight;
+
+    if (
+      firstMessagePrevIdRef.current !== null &&
+      firstId !== firstMessagePrevIdRef.current &&
+      lastId === lastMessagePrevIdRef.current
+    ) {
+      const diff = scrollHeight - prevScrollHeightRef.current;
+      ul.scrollTop += diff;
+    } else {
+      ul.scrollTop = ul.scrollHeight;
+    }
+    firstMessagePrevIdRef.current = firstId;
+    lastMessagePrevIdRef.current = lastId;
+    prevScrollHeightRef.current = scrollHeight;
+  }, [messages, messagesLoading]);
 
   return (
     <div className={styles.outer}>
