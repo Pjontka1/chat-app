@@ -14,6 +14,7 @@ function MessagePanel({
   value,
   isSending,
   sendError,
+  onLoadOlder,
 }) {
   const listRef = useRef(null);
 
@@ -26,7 +27,15 @@ function MessagePanel({
   return (
     <div className={styles.outer}>
       {roomName && <h1 className={styles.header}>{roomName}</h1>}
-      <ul ref={listRef} className={styles.messages}>
+      <ul
+        onScroll={(e) => {
+          if (e.currentTarget.scrollTop < 50) {
+            onLoadOlder();
+          }
+        }}
+        ref={listRef}
+        className={styles.messages}
+      >
         {selectedRoomId === null ? (
           <li className={styles.sign}>Select a room</li>
         ) : messagesLoading ? (

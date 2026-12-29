@@ -37,6 +37,7 @@ function ChatPage() {
   const [hasMore, setHasMore] = useState(null);
   const { socket } = useSocket();
   const currentSelectedRoomId = useRef(selectedRoomId);
+  const loadingOlderRef = useRef(false);
 
   // Join room handler
   const handleJoin = async (roomId) => {
@@ -263,6 +264,49 @@ function ChatPage() {
     );
   };
 
+  // Loading older messages
+
+  async function loadOlderMessages() {
+    if (selectedRoomId === null) {
+      return;
+    }
+    if (!hasMore) {
+      return;
+    }
+    if (messages.length === 0) {
+      return;
+    }
+    if (messagesLoading) {
+      return;
+    }
+    if (loadingOlderRef.current) {
+      return;
+    }
+    loadingOlderRef.current = true;
+    const roomId = selectedRoomId;
+    const beforeId = messages[0].id;
+    try {
+      const data = await roomsApi.messages(roomId, {
+        before: beforeId,
+        limit: 30,
+      });
+      if (roomId === currentSelectedRoomId.current) {
+        setHasMore(data.hasMore);
+        setMessages((current) => [
+          ...data.messages,
+          ...current.filter(
+            (msg) =>
+              !data.messages.some((historyMsg) => historyMsg.id === msg.id),
+          ),
+        ]);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      loadingOlderRef.current = false;
+    }
+  }
+
   return (
     <ChatLayout
       header={
@@ -318,6 +362,7 @@ function ChatPage() {
             value={newMessage}
             isSending={isSending}
             sendError={sendError}
+            onLoadOlder={loadOlderMessages}
           />
         </>
       }
