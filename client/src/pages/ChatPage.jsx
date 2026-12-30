@@ -44,7 +44,25 @@ function ChatPage() {
   const typingTimeoutRef = useRef(null);
   const [typingUsers, setTypingUsers] = useState([]);
   const typingTimersRef = useRef(new Map());
-  const [unreadCounts, setUnreadCounts] = useState({});
+  const unreadKey = `unread:${user?.id}`;
+  const [unreadCounts, setUnreadCounts] = useState(() => {
+    try {
+      const parsed = JSON.parse(sessionStorage.getItem(unreadKey));
+      const isObject =
+        parsed && typeof parsed === "object" && !Array.isArray(parsed);
+      return isObject ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(unreadKey, JSON.stringify(unreadCounts));
+    } catch (err) {
+      console.error(err);
+    }
+  }, [unreadKey, unreadCounts]);
 
   // Join room handler
   const handleJoin = async (roomId) => {
@@ -81,6 +99,7 @@ function ChatPage() {
 
     try {
       await auth.logout();
+      sessionStorage.removeItem(unreadKey);
     } catch (err) {
       if (err instanceof ApiError) {
         setLoggingOutError({ message: err.message, errors: err.errors });
