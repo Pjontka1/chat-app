@@ -1,7 +1,7 @@
 import { verifyToken, cookie } from "../lib/jwt.js";
 import { parseCookie } from "cookie";
-
-const requireSocketAuth = (socket, next) => {
+import prisma from "../lib/prisma.js";
+const requireSocketAuth = async (socket, next) => {
   const token = socket.handshake.headers.cookie;
   if (!token) {
     const err = new Error("No token");
@@ -20,6 +20,18 @@ const requireSocketAuth = (socket, next) => {
       const err = new Error("Invalid token");
       return next(err);
     }
+    const user = await prisma.user.findUnique({
+      where: {
+        id: numericSub,
+      },
+      select: {
+        username: true,
+      },
+    });
+    if (!user) {
+      return next(new Error("User not found"));
+    }
+    socket.data.username = user.username;
     socket.data.userId = numericSub;
     next();
   } catch (err) {

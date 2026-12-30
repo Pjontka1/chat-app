@@ -6,13 +6,19 @@
   padding: 0 8px;
   margin-bottom: 4px;
 }
+
 .myRooms {
   list-style-type: none;
   padding: 0;
   margin: 0;
 }
+
 .selected {
   width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   text-align: left;
   border: 0;
   background: var(--color-selected);
@@ -21,18 +27,41 @@
   color: var(--color-text);
   font-weight: 600;
 }
+
 .roomButton {
   width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   text-align: left;
   border: 0;
   background-color: transparent;
   padding: var(--space-padding);
   border-radius: var(--radius);
+  cursor: pointer;
 }
 
 .selected:hover:not(:disabled) {
   background: var(--color-selected);
 }
+
 .roomButton:hover {
   background: #f5f5f5;
+}
+
+.badge {
+  background-color: #2563eb;
+  color: #ffffff;
+  border-radius: 9999px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 1;
+  font-size: 11px;
+  font-weight: 600;
 }

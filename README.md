@@ -2,7 +2,7 @@
 
 Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL and React.
 
-> **Status:** work in progress. Backend foundation, database schema, authentication, the rooms REST API, the React UI, the Socket.IO server, the Socket.IO client, Day 8 security (Zod on sockets, Helmet, rate limiting) and cursor-based pagination of message history are done. Users can log in, browse rooms, scroll back through the full history, and send or receive live messages in the open room. Spam is limited and invalid socket payloads are rejected without crashing the server.
+> **Status:** work in progress. Backend foundation, database schema, authentication, the rooms REST API, the React UI, the Socket.IO server, the Socket.IO client, Day 8 security (Zod on sockets, Helmet, rate limiting), cursor-based pagination of message history, typing indicator, online users and unread counters are done. Users can log in, browse rooms, scroll back through the full history, send or receive live messages, see who is online and who is typing, and get unread counters for other rooms. Spam is limited and invalid socket payloads are rejected without crashing the server.
 
 ## Roadmap
 
@@ -15,7 +15,7 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 - [x] Socket.IO client (live messages in the React UI)
 - [x] Security and validation (Zod, rate limiting, Helmet)
 - [x] Cursor-based pagination of message history
-- [ ] Typing indicator, online users, unread counters
+- [x] Typing indicator, online users, unread counters
 - [ ] Reconnect handling and optimistic UI
 - [ ] Tests, linting, seed data
 - [ ] Deployment
@@ -50,21 +50,23 @@ server/
     schemas/
       auth.js              # Zod schemas (register, login)
       rooms.js             # Zod schemas (create room, room id param, history query)
-      socket.js            # Zod schemas (joinRoom, sendMessage)
+      socket.js            # Zod schemas (joinRoom, sendMessage, typing)
     routes/
       auth.js              # authentication routes
       rooms.js             # rooms routes
     services/
       rooms.js             # room membership lookup, reused by REST routes and sockets
+      presence.js          # in-memory map of online users and their socket counts
     middleware/
       requireAuth.js       # protects routes, sets req.user
       notFound.js          # 404 for unknown routes
       errorHandler.js      # global error handler, consistent JSON errors
       rateLimit.js         # IP rate limit for login and register
     socket/
-      index.js             # creates the Socket.IO server, CORS, auth and connection hook
-      auth.js              # reads the JWT cookie from the handshake
-      handlers.js          # joinRoom and sendMessage
+      index.js             # Socket.IO server, CORS, auth, connect and disconnect
+      auth.js              # reads the JWT cookie, loads the username
+      handlers.js          # joinRoom, sendMessage, typing, joining the user's rooms
+      presenceHandlers.js  # getOnlineUsers
       messageRateLimit.js  # in-memory per-user limit for sendMessage
 client/
   .env.example             # VITE_API_URL
@@ -90,6 +92,9 @@ client/
         CreateRoomForm.jsx
         MyRoomList.jsx
         PublicRoomList.jsx
+      presence/
+        OnlineUsers.jsx
+        TypingIndicator.jsx
       messages/
         MessagePanel.jsx   # history, live list, composer, autoscroll, scroll position
         MessageItem.jsx    # renders message text as React children
@@ -97,7 +102,7 @@ client/
     pages/
       LoginPage.jsx
       RegisterPage.jsx
-      ChatPage.jsx         # rooms state, REST history, socket join/send/receive
+      ChatPage.jsx         # rooms and messages state, socket events, presence, typing, unread
       AuthPages.module.css # shared login/register styles
     styles/
       tokens.css           # colors, type scale, spacing
@@ -173,7 +178,7 @@ npm run dev
 
 Open `http://localhost:5173`. Keep both processes running while developing.
 
-To try live chat, use two separate sessions (a normal window and a private window, or two browsers). Two tabs of the same browser share the auth cookie.
+To try live chat, typing and unread counters, use two separate sessions (a normal window and a private window, or two browsers). Two tabs of the same browser share the auth cookie, which is useful for checking that one account stays online after one tab is closed.
 
 ### Environment variables
 
@@ -309,6 +314,10 @@ After login, `/` shows a sidebar and a message panel:
 - **Create room** posts `{ name, isPrivate }`. On success the form is cleared, the lists are reloaded and the new room is selected.
 - The composer sends `{ roomId, content }` with `sendMessage`. An empty or whitespace-only message is not sent. The field clears only after a successful ack.
 - Incoming `newMessage` events are appended if they belong to the open room and that `id` is not already on the list.
+- **Online users** lists everyone who has at least one open connection.
+- While someone else types in the open room, `... is typing...` appears above the composer.
+- A badge next to a room in **My rooms** counts new messages from others while that room is not open. Opening the room clears it.
+- The message input gets focus back after a message is sent.
 - The message list scrolls to the latest message after the first page loads and after a new message arrives.
 - Scrolling near the top loads the next 30 older messages until `hasMore` is `false`. The view stays on the same message.
 - If a message author was deleted, the UI shows `Unknown`.
@@ -327,21 +336,31 @@ REST stays in place for login, room lists and history. Socket.IO is a second ent
 1. Read the raw `Cookie` header (`cookie-parser` does not run on the Socket.IO handshake).
 2. Parse it and take the JWT from the `token` cookie.
 3. Verify the token and convert `sub` to a positive integer, the same checks as `requireAuth`.
-4. Store the id on `socket.data.userId`.
+4. Load the user's `username` from the database and reject the connection if the user does not exist.
+5. Store both on `socket.data`.
 
 A missing or invalid token rejects the connection. There is no JSON `401` on this path.
 
 ### Events
 
-| Direction        | Event         | Payload                   | Result                                                                           |
-| ---------------- | ------------- | ------------------------- | -------------------------------------------------------------------------------- |
-| client → server  | `joinRoom`    | `roomId`                  | Ack `{ ok: true }` after `socket.join("room:<id>")`, or `{ ok: false, message }` |
-| client → server  | `sendMessage` | `{ roomId, content }`     | Saves the message, then ack `{ ok: true }`, or `{ ok: false, message }`          |
-| server → clients | `newMessage`  | saved message with author | Sent to every socket in `room:<id>`                                              |
+| Direction        | Event            | Payload                        | Result                                                                           |
+| ---------------- | ---------------- | ------------------------------ | -------------------------------------------------------------------------------- |
+| client → server  | `joinRoom`       | `roomId`                       | Ack `{ ok: true }` after `socket.join("room:<id>")`, or `{ ok: false, message }` |
+| client → server  | `sendMessage`    | `{ roomId, content }`          | Saves the message, then ack `{ ok: true }`, or `{ ok: false, message }`          |
+| server → clients | `newMessage`     | saved message with author      | Sent to every socket in `room:<id>`                                              |
+| client → server  | `typing`         | `roomId`                       | Checks membership, then forwards `typing` to the room                            |
+| client → server  | `stopTyping`     | `roomId`                       | Checks membership, then forwards `stopTyping` to the room                        |
+| server → clients | `typing`         | `{ roomId, userId, username }` | Sent to the room, except the sending socket                                      |
+| server → clients | `stopTyping`     | `{ roomId, userId, username }` | Sent to the room, except the sending socket                                      |
+| client → server  | `getOnlineUsers` | none                           | Ack `{ ok: true, onlineUsers: [{ id, username }] }`                              |
+| server → clients | `userOnline`     | `{ id, username }`             | Sent when a user opens their first connection                                    |
+| server → clients | `userOffline`    | `{ id, username }`             | Sent when a user closes their last connection                                    |
+
+On connection the server joins the socket to the rooms of all the user's memberships, so `newMessage` from every room reaches the client. `joinRoom` is still used for rooms created or joined during the session.
 
 Socket.IO room names are strings. The server always uses `room:<roomId>` so `join` and `emit` hit the same room.
 
-`joinRoom` and `sendMessage` both check membership with `findRoomMember`. A previous `joinRoom` is not treated as proof. `sendMessage` validates the payload with Zod, trims `content`, rejects an empty string or a string longer than 500 characters, writes the row first, and only then emits `newMessage`. The emitted object contains `id`, `roomId`, `content`, `createdAt` and `user: { id, username }`. REST history still omits `roomId`, because that request is already scoped to one room.
+`joinRoom`, `sendMessage`, `typing` and `stopTyping` check membership with `findRoomMember`. A previous `joinRoom` is not treated as proof. `sendMessage` validates the payload with Zod, trims `content`, rejects an empty string or a string longer than 500 characters, writes the row first, and only then emits `newMessage`. The emitted object contains `id`, `roomId`, `content`, `createdAt` and `user: { id, username }`. REST history still omits `roomId`, because that request is already scoped to one room.
 
 Invalid payloads, a missing membership, a rate-limit hit, or an unexpected handler error all return `{ ok: false, message }` through the ack. The handler catches the error, logs it on the server, and does not crash the process.
 
@@ -353,7 +372,11 @@ Invalid payloads, a missing membership, a rate-limit hit, or an unexpected handl
 
 When a room is selected, `ChatPage` emits `joinRoom`. If the socket is not connected yet, the same join runs again on the `connect` event. The listener is removed in the effect cleanup.
 
-`newMessage` is ignored when `message.roomId` is not the open room. The socket can stay in previously joined rooms, so the client filters by `roomId` and skips duplicate `id`s.
+The open panel ignores `newMessage` from other rooms and duplicate `id`s. A separate listener counts messages from other rooms as unread.
+
+The client sends `typing` at most once every 2 seconds and `stopTyping` after 2 seconds of inactivity, after sending, after clearing the input and when switching rooms. A receiver also removes a typing user after 4 seconds without a new event, in case `stopTyping` never arrives.
+
+The online list is fetched with `getOnlineUsers` on every connect, so it is correct after a reload or reconnect. `userOnline` and `userOffline` update it afterwards.
 
 The sender also receives `newMessage`. The UI does not append a second copy from the ack. The ack only reports success or failure: success clears the composer, failure shows `ack.message`.
 
@@ -361,7 +384,7 @@ The sender also receives `newMessage`. The UI does not append a second copy from
 
 Socket events do not pass through Express body parsers, so `joinRoom` and `sendMessage` validate their payloads with Zod in `server/src/schemas/socket.js`:
 
-- `joinRoom`: `roomId` is coerced to a positive integer.
+- `joinRoom`, `typing`, `stopTyping`: `roomId` is coerced to a positive integer.
 - `sendMessage`: `roomId` is a positive integer; `content` is a trimmed string, 1 to 500 characters.
 
 A failed parse returns the first field error through the ack. The handler then checks membership. Only after that does `sendMessage` apply the per-user message limit.
@@ -527,7 +550,13 @@ erDiagram
 
 **One client socket, connected only with a session.** The client socket is created once with `autoConnect: false`. `SocketProvider` connects after login and disconnects after logout, so a guest page does not open a handshake.
 
-**Live messages are filtered by `roomId`.** Selecting another room does not leave the previous Socket.IO room. `newMessage` includes `roomId`, and the open panel ignores events from other rooms and duplicate ids.
+**Live messages are filtered by `roomId`.** The socket is in all of the user's rooms. The open panel ignores events from other rooms and duplicate ids, and those from other rooms feed the unread counters.
+
+**Presence counts sockets per user.** One user can have several tabs, so the server stores a count for each `userId`. Only the first connection announces `userOnline` and only the last disconnect announces `userOffline`. The map lives in process memory, so it works with a single server instance.
+
+**Typing events are throttled, not saved.** They are temporary, so they never touch the database. Throttling shows the indicator as soon as typing starts without emitting on every key.
+
+**Unread counters live on the client.** They are not stored in the database, so messages sent while a user is logged out are not counted. Persisting them would need a last-read message per room member.
 
 **Composer state stays on the chat page.** The draft, send error and sending flag live in `ChatPage`, the same pattern as the create-room form. The composer only renders the field and reports submit.
 
