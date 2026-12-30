@@ -1,6 +1,15 @@
 import styles from "./MessageComposer.module.css";
-
+import { useEffect, useRef } from "react";
 function MessageComposer({ value, onChange, onSubmit, isSending, sendError }) {
+  const inputRef = useRef(null);
+  const wasSendingRef = useRef(false);
+
+  useEffect(() => {
+    if (wasSendingRef.current && !isSending) {
+      inputRef.current?.focus();
+    }
+    wasSendingRef.current = isSending;
+  }, [isSending]);
   return (
     <div className={styles.body}>
       {sendError && <p className={styles.error}>{sendError?.message}</p>}
@@ -15,6 +24,7 @@ function MessageComposer({ value, onChange, onSubmit, isSending, sendError }) {
         <label htmlFor="message">Message</label>
 
         <input
+          ref={inputRef}
           className={styles.input}
           value={value}
           type={"text"}
