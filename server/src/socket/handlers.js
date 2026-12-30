@@ -1,6 +1,10 @@
 import findRoomMember from "../services/rooms.js";
 import prisma from "../lib/prisma.js";
-import { sendMessageSchema, joinRoomSchema } from "../schemas/socket.js";
+import {
+  sendMessageSchema,
+  joinRoomSchema,
+  typingSchema,
+} from "../schemas/socket.js";
 import { formatZodError } from "../lib/validation.js";
 import { canSend } from "./messageRateLimit.js";
 
@@ -33,7 +37,32 @@ export function registerRoomHandlers(io, socket) {
       checkAck(false, ack, "Error in joining room");
     }
   });
-
+  function registerTypingEvent(eventName) {
+    socket.on(eventName, async (payload) => {
+      try {
+        const result = typingSchema.safeParse(payload);
+        if (!result.success) {
+          return;
+        }
+        const userId = socket.data.userId;
+        const username = socket.data.username;
+        const roomId = result.data;
+        const member = await findRoomMember(userId, roomId);
+        if (member === null) {
+          return;
+        }
+        socket.to(`room:${roomId}`).emit(eventName, {
+          roomId,
+          userId,
+          username,
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    });
+  }
+  registerTypingEvent("typing");
+  registerTypingEvent("stopTyping");
   socket.on("sendMessage", async (payload, ack) => {
     try {
       const result = sendMessageSchema.safeParse(payload);
@@ -111,6 +140,7 @@ export async function joinUserRooms(socket) {
     console.error(err);
   }
 }
+
 function joinRoom(socket, roomId) {
   socket.join(`room:${roomId}`);
 }
