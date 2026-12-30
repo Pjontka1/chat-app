@@ -90,7 +90,27 @@ export function registerRoomHandlers(io, socket) {
     }
   });
 }
-
+export async function joinUserRooms(socket) {
+  try {
+    const roomMembers = await prisma.roomMember.findMany({
+      where: {
+        userId: socket.data.userId,
+      },
+      select: {
+        roomId: true,
+      },
+    });
+    const mappedRoomMembers = roomMembers.map(
+      (roomMember) => `room:${roomMember.roomId}`,
+    );
+    if (mappedRoomMembers.length === 0) {
+      return;
+    }
+    await socket.join(mappedRoomMembers);
+  } catch (err) {
+    console.error(err);
+  }
+}
 function joinRoom(socket, roomId) {
   socket.join(`room:${roomId}`);
 }
