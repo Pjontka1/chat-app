@@ -2,7 +2,7 @@ import { Server } from "socket.io";
 import requireSocketAuth from "./auth.js";
 import { registerRoomHandlers, joinUserRooms } from "./handlers.js";
 import { addSocket, removeSocket } from "../services/presence.js";
-
+import { registerPresenceHandlers } from "./presenceHandlers.js";
 export function createSocketServer(httpServer, clientURL) {
   const io = new Server(httpServer, {
     cors: { origin: clientURL, credentials: true },
@@ -26,6 +26,7 @@ export function createSocketServer(httpServer, clientURL) {
     });
     console.log(`New connection! Client id: ${socket.id} `);
     registerRoomHandlers(io, socket);
+    registerPresenceHandlers(socket);
     joinUserRooms(socket);
   });
 }

@@ -8,6 +8,7 @@ import CreateRoomForm from "../components/rooms/CreateRoomForm.jsx";
 import MyRoomList from "../components/rooms/MyRoomList.jsx";
 import PublicRoomList from "../components/rooms/PublicRoomList.jsx";
 import ChatLayout from "../components/layout/ChatLayout.jsx";
+import OnlineUsers from "../components/presence/OnlineUsers.jsx";
 import { useSocket } from "../context/SocketContext.jsx";
 function ChatPage() {
   const auth = useAuth();
@@ -38,6 +39,7 @@ function ChatPage() {
   const { socket } = useSocket();
   const currentSelectedRoomId = useRef(selectedRoomId);
   const loadingOlderRef = useRef(false);
+  const [onlineUsers, setOnlineUsers] = useState([]);
 
   // Join room handler
   const handleJoin = async (roomId) => {
@@ -307,6 +309,39 @@ function ChatPage() {
     }
   }
 
+  // OnlineUsers effect
+  useEffect(() => {
+    function handleUserOnline(user) {
+      setOnlineUsers((prev) =>
+        prev.some((u) => u.id === user.id) ? prev : [...prev, user],
+      );
+    }
+    function handleUserOffline(user) {
+      setOnlineUsers((prev) => prev.filter((u) => u.id !== user.id));
+    }
+    function fetchOnlineUsers() {
+      socket.emit("getOnlineUsers", (response) => {
+        if (response?.ok && Array.isArray(response.onlineUsers)) {
+          setOnlineUsers(response.onlineUsers);
+        }
+      });
+    }
+
+    socket.on("userOnline", handleUserOnline);
+    socket.on("userOffline", handleUserOffline);
+    socket.on("connect", fetchOnlineUsers);
+
+    if (socket.connected) {
+      fetchOnlineUsers();
+    }
+    function cleanup() {
+      socket.off("userOnline", handleUserOnline);
+      socket.off("userOffline", handleUserOffline);
+      socket.off("connect", fetchOnlineUsers);
+    }
+    return cleanup;
+  }, [socket]);
+
   return (
     <ChatLayout
       header={
@@ -319,6 +354,7 @@ function ChatPage() {
       }
       sidebar={
         <>
+          <OnlineUsers users={onlineUsers} />
           <MyRoomList
             myRooms={myRooms}
             roomsLoading={roomsLoading}

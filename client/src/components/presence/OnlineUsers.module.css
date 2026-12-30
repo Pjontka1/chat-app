@@ -1,0 +1,20 @@
+.listHeader {
+  font-family: var(--font);
+  font-size: var(--text-signatures);
+  color: var(--color-signatures);
+  font-weight: 600;
+  padding: 0 8px;
+  margin-bottom: 4px;
+}
+.onlineUsers {
+  list-style-type: none;
+  padding: 0;
+  margin: 0;
+}
+.onlineUsersItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  gap: 8px;
+}
