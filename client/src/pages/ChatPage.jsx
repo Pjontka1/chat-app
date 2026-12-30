@@ -40,6 +40,10 @@ function ChatPage() {
   const currentSelectedRoomId = useRef(selectedRoomId);
   const loadingOlderRef = useRef(false);
   const [onlineUsers, setOnlineUsers] = useState([]);
+  const lastTypingTimeRef = useRef(0);
+  const typingTimeoutRef = useRef(null);
+  const [typingUsers, setTypingUsers] = useState([]);
+  const typingTimersRef = useRef(new Map());
 
   // Join room handler
   const handleJoin = async (roomId) => {
@@ -246,6 +250,7 @@ function ChatPage() {
     const roomId = currentSelectedRoomId.current;
     setSendError(null);
     setIsSending(true);
+    stopTyping(selectedRoomId);
     socket.emit(
       "sendMessage",
       { roomId: selectedRoomId, content: newMessage },
@@ -342,6 +347,92 @@ function ChatPage() {
     return cleanup;
   }, [socket]);
 
+  function stopTyping(roomId) {
+    if (lastTypingTimeRef.current === 0) {
+      return;
+    }
+    clearTimeout(typingTimeoutRef.current);
+    typingTimeoutRef.current = null;
+    lastTypingTimeRef.current = 0;
+    socket.emit("stopTyping", roomId);
+  }
+  function handleMessageChange(value) {
+    if (!selectedRoomId) return;
+    setNewMessage(value);
+    if (value.trim() === "") {
+      return stopTyping(selectedRoomId);
+    }
+    if (Date.now() - lastTypingTimeRef.current >= 2000) {
+      socket.emit("typing", selectedRoomId);
+      lastTypingTimeRef.current = Date.now();
+    }
+    clearTimeout(typingTimeoutRef.current);
+    typingTimeoutRef.current = setTimeout(
+      () => stopTyping(selectedRoomId),
+      2000,
+    );
+  }
+
+  useEffect(() => {
+    function cleanup() {
+      if (lastTypingTimeRef.current === 0) {
+        return;
+      }
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = null;
+      lastTypingTimeRef.current = 0;
+      socket.emit("stopTyping", selectedRoomId);
+    }
+    return cleanup;
+  }, [selectedRoomId, socket]);
+
+  useEffect(() => {
+    const timers = typingTimersRef.current;
+    function removeUser(userId) {
+      clearTimeout(timers.get(userId));
+      timers.delete(userId);
+      setTypingUsers((prev) => prev.filter((u) => u?.id !== userId));
+    }
+    function handleTyping({ roomId, userId, username }) {
+      if (roomId !== selectedRoomId) {
+        return;
+      }
+      if (userId === user?.id) {
+        return;
+      }
+      setTypingUsers((prev) =>
+        prev.some((u) => u?.id === userId)
+          ? prev
+          : [...prev, { id: userId, username: username }],
+      );
+      clearTimeout(timers.get(userId));
+      timers.set(
+        userId,
+        setTimeout(() => removeUser(userId), 4000),
+      );
+    }
+    function handleStopTyping({ roomId, userId }) {
+      if (roomId !== selectedRoomId) {
+        return;
+      }
+      if (userId === user?.id) {
+        return;
+      }
+      removeUser(userId);
+    }
+    socket.on("typing", handleTyping);
+    socket.on("stopTyping", handleStopTyping);
+
+    function cleanup() {
+      socket.off("typing", handleTyping);
+      socket.off("stopTyping", handleStopTyping);
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+      setTypingUsers([]);
+    }
+    return cleanup;
+  }, [selectedRoomId, socket, user?.id]);
+
   return (
     <ChatLayout
       header={
@@ -394,11 +485,12 @@ function ChatPage() {
             messagesError={messagesError}
             roomName={room?.name}
             onSubmit={handleSendMessage}
-            onChange={(e) => setNewMessage(e.target.value)}
+            onChange={(e) => handleMessageChange(e.target.value)}
             value={newMessage}
             isSending={isSending}
             sendError={sendError}
             onLoadOlder={loadOlderMessages}
+            typingUsers={typingUsers}
           />
         </>
       }

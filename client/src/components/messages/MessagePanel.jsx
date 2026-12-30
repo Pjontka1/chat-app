@@ -2,6 +2,7 @@ import MessageItem from "./MessageItem.jsx";
 import MessageComposer from "./MessageComposer.jsx";
 import styles from "./MessagePanel.module.css";
 import { useLayoutEffect, useRef } from "react";
+import TypingIndicator from "../presence/TypingIndicator.jsx";
 
 function MessagePanel({
   selectedRoomId,
@@ -15,6 +16,7 @@ function MessagePanel({
   isSending,
   sendError,
   onLoadOlder,
+  typingUsers,
 }) {
   const listRef = useRef(null);
   const prevScrollHeightRef = useRef(null);
@@ -76,14 +78,18 @@ function MessagePanel({
           ))
         )}
       </ul>
+
       {selectedRoomId !== null && (
-        <MessageComposer
-          onChange={onChange}
-          value={value}
-          onSubmit={onSubmit}
-          isSending={isSending}
-          sendError={sendError}
-        />
+        <>
+          <TypingIndicator users={typingUsers} />
+          <MessageComposer
+            onChange={onChange}
+            value={value}
+            onSubmit={onSubmit}
+            isSending={isSending}
+            sendError={sendError}
+          />
+        </>
       )}
     </div>
   );
