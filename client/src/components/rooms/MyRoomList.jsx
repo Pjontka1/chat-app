@@ -6,6 +6,7 @@ function MyRoomList({
   roomsError,
   setSelectedRoomId,
   selectedRoomId,
+  unreadCounts,
 }) {
   return (
     <div>
@@ -20,7 +21,7 @@ function MyRoomList({
           <li>You are not a member of any room</li>
         ) : (
           myRooms.map((room) => (
-            <li key={room.id}>
+            <li className={styles.myRoomsItem} key={room.id}>
               <button
                 className={
                   room.id === selectedRoomId
@@ -30,6 +31,16 @@ function MyRoomList({
                 onClick={() => setSelectedRoomId(room.id)}
               >
                 {room.name}
+                {unreadCounts?.[room.id] > 0 && (
+                  <span
+                    title={`${unreadCounts[room.id]} unread ${
+                      unreadCounts[room.id] === 1 ? "message" : "messages"
+                    }`}
+                    className={styles.badge}
+                  >
+                    {unreadCounts[room.id]}
+                  </span>
+                )}
               </button>
             </li>
           ))

@@ -44,6 +44,7 @@ function ChatPage() {
   const typingTimeoutRef = useRef(null);
   const [typingUsers, setTypingUsers] = useState([]);
   const typingTimersRef = useRef(new Map());
+  const [unreadCounts, setUnreadCounts] = useState({});
 
   // Join room handler
   const handleJoin = async (roomId) => {
@@ -63,7 +64,7 @@ function ChatPage() {
         const rooms = await roomsApi.list();
         setMyRooms(rooms.myRooms);
         setPublicRooms(rooms.publicRooms);
-        setSelectedRoomId(roomId);
+        selectRoom(roomId);
         return;
       } else if (err instanceof ApiError) {
         setJoinError({ message: err.message, errors: err.errors });
@@ -433,6 +434,31 @@ function ChatPage() {
     return cleanup;
   }, [selectedRoomId, socket, user?.id]);
 
+  useEffect(() => {
+    function countUnread(message) {
+      if (message.user.id === user?.id) {
+        return;
+      }
+      if (message.roomId === selectedRoomId) {
+        return;
+      }
+      setUnreadCounts((prev) => ({
+        ...prev,
+        [message.roomId]: (prev[message.roomId] ?? 0) + 1,
+      }));
+    }
+    socket.on("newMessage", countUnread);
+    function cleanup() {
+      socket.off("newMessage", countUnread);
+    }
+    return cleanup;
+  }, [socket, selectedRoomId, user?.id]);
+
+  function selectRoom(roomId) {
+    setSelectedRoomId(roomId);
+    setUnreadCounts((prev) => ({ ...prev, [roomId]: 0 }));
+  }
+
   return (
     <ChatLayout
       header={
@@ -450,8 +476,9 @@ function ChatPage() {
             myRooms={myRooms}
             roomsLoading={roomsLoading}
             roomsError={roomsError}
-            setSelectedRoomId={setSelectedRoomId}
+            setSelectedRoomId={selectRoom}
             selectedRoomId={selectedRoomId}
+            unreadCounts={unreadCounts}
           />
 
           <PublicRoomList
