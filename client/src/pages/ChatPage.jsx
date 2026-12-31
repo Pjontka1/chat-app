@@ -219,8 +219,10 @@ function ChatPage() {
       return;
     }
     function joinRoom() {
-      socket.emit("joinRoom", selectedRoomId, (callback) => {
-        console.log(callback);
+      socket.emit("joinRoom", selectedRoomId, (response) => {
+        if (!response.ok) {
+          console.error("Failed to join the room", response?.message);
+        }
       });
     }
     if (socket.connected) {
