@@ -1,0 +1,11 @@
+.status-connecting {
+  color: var(--color-connecting);
+}
+
+.status-connected {
+  color: var(--color-connected);
+}
+
+.status-disconnected {
+  color: var(--color-error);
+}
