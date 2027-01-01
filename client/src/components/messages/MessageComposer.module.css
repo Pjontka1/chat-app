@@ -1,3 +1,23 @@
-.error {
-  color: var(--color-error);
+.body {
+  padding: var(--space-break) var(--space-panels);
+  background: var(--color-sidebar-panel);
+  border-top: 1px solid var(--color-columns-inputs);
+}
+
+.messageForm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-padding);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+}
+.label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

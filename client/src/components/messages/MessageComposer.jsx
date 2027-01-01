@@ -13,12 +13,15 @@ function MessageComposer({ value, onChange, onSubmit }) {
           inputRef.current?.focus();
         }}
       >
-        <label htmlFor="message">Message</label>
+        <label className={styles.label} htmlFor="message">
+          Message
+        </label>
 
         <input
           ref={inputRef}
           className={styles.input}
           value={value}
+          placeholder="Type your message..."
           type={"text"}
           id="message"
           name="message"
