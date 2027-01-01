@@ -14,9 +14,11 @@ function MessagePanel({
   onChange,
   value,
   onRetry,
-
+  loadingOlder,
+  olderError,
   onLoadOlder,
   typingUsers,
+  syncError,
 }) {
   const listRef = useRef(null);
   const prevScrollHeightRef = useRef(null);
@@ -55,6 +57,12 @@ function MessagePanel({
   return (
     <div className={styles.outer}>
       {roomName && <h1 className={styles.header}>{roomName}</h1>}
+      <div className={styles.olderStatus}>
+        {loadingOlder && (
+          <span className={styles.sign}>Loading older messages...</span>
+        )}
+        {olderError && <span className={styles.error}>{olderError}</span>}
+      </div>
       <ul
         onScroll={(e) => {
           if (e.currentTarget.scrollTop < 50) {
@@ -82,6 +90,7 @@ function MessagePanel({
       {selectedRoomId !== null && (
         <>
           <TypingIndicator users={typingUsers} />
+          {syncError && <span className={styles.error}>{syncError}</span>}
           <MessageComposer
             onChange={onChange}
             value={value}

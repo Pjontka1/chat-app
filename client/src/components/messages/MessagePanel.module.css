@@ -17,13 +17,23 @@
 }
 .sign {
   color: var(--color-signatures);
+  padding: 12px 16px;
 }
 .error {
   color: var(--color-error);
+  padding: 12px 16px;
 }
 .outer {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+.olderStatus {
+  height: var(--liveTyping-height);
+  text-align: center;
+}
+
+.olderStatus span {
+  padding: 0;
 }

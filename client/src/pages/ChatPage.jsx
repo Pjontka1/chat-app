@@ -72,6 +72,10 @@ function ChatPage() {
   const typingTimeoutRef = useRef(null);
   const [typingUsers, setTypingUsers] = useState([]);
   const typingTimersRef = useRef(new Map());
+  const messagesRef = useRef([]);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState(null);
+  const [syncError, setSyncError] = useState(null);
   const unreadKey = `unread:${user?.id}`;
   const [unreadCounts, setUnreadCounts] = useState(() => {
     try {
@@ -84,7 +88,6 @@ function ChatPage() {
     }
   });
 
-  const messagesRef = useRef([]);
   useEffect(() => {
     try {
       sessionStorage.setItem(unreadKey, JSON.stringify(unreadCounts));
@@ -108,11 +111,15 @@ function ChatPage() {
       setPublicRooms(rooms.publicRooms);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        const rooms = await roomsApi.list();
-        setMyRooms(rooms.myRooms);
-        setPublicRooms(rooms.publicRooms);
-        selectRoom(roomId);
-        return;
+        try {
+          const rooms = await roomsApi.list();
+          setMyRooms(rooms.myRooms);
+          setPublicRooms(rooms.publicRooms);
+          selectRoom(roomId);
+          return;
+        } catch {
+          setJoinError({ message: "Connection Error!", errors: null });
+        }
       } else if (err instanceof ApiError) {
         setJoinError({ message: err.message, errors: err.errors });
       } else setJoinError({ message: "Connection Error!", errors: null });
@@ -167,6 +174,9 @@ function ChatPage() {
   useEffect(() => {
     function roomChange() {
       setNewMessage("");
+      setOlderError(null);
+      setSyncError(null);
+      setLoadingOlder(false);
       currentSelectedRoomId.current = selectedRoomId;
     }
     roomChange();
@@ -273,6 +283,7 @@ function ChatPage() {
         }
       } catch (err) {
         console.error(err);
+        setSyncError("Failed to sync messages");
       }
     }
 
@@ -280,9 +291,11 @@ function ChatPage() {
       socket.emit("joinRoom", selectedRoomId, (response) => {
         if (!response?.ok) {
           console.error("Failed to join the room", response?.message);
+          setSyncError("Failed to join the room");
           return;
         }
         onJoined?.();
+        setSyncError(null);
       });
     }
     function handleReconnect() {
@@ -359,7 +372,8 @@ function ChatPage() {
       return;
     }
     loadingOlderRef.current = true;
-
+    setLoadingOlder(true);
+    setOlderError(null);
     try {
       const data = await roomsApi.messages(roomId, {
         before: beforeId,
@@ -377,8 +391,12 @@ function ChatPage() {
       }
     } catch (err) {
       console.error(err);
+      if (roomId === currentSelectedRoomId.current) {
+        setOlderError("Could not load older messages");
+      }
     } finally {
       loadingOlderRef.current = false;
+      setLoadingOlder(false);
     }
   }
 
@@ -632,6 +650,9 @@ function ChatPage() {
             value={newMessage}
             onLoadOlder={loadOlderMessages}
             typingUsers={typingUsers}
+            loadingOlder={loadingOlder}
+            olderError={olderError}
+            syncError={syncError}
           />
         </>
       }
