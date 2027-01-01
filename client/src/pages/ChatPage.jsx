@@ -10,6 +10,15 @@ import PublicRoomList from "../components/rooms/PublicRoomList.jsx";
 import ChatLayout from "../components/layout/ChatLayout.jsx";
 import OnlineUsers from "../components/presence/OnlineUsers.jsx";
 import { useSocket } from "../context/SocketContext.jsx";
+function mergeMessages(current, incoming) {
+  const fresh = incoming.filter((msg) => !current.some((m) => m.id === msg.id));
+  const newTable = [...current, ...fresh];
+  newTable.sort(
+    (a, b) => new Date(a.createdAt) - new Date(b.createdAt) || a.id - b.id,
+  );
+
+  return newTable;
+}
 function ChatPage() {
   const auth = useAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -56,6 +65,7 @@ function ChatPage() {
     }
   });
 
+  const messagesRef = useRef([]);
   useEffect(() => {
     try {
       sessionStorage.setItem(unreadKey, JSON.stringify(unreadCounts));
@@ -218,20 +228,59 @@ function ChatPage() {
     if (selectedRoomId === null) {
       return;
     }
-    function joinRoom() {
-      socket.emit("joinRoom", selectedRoomId, (response) => {
-        if (!response.ok) {
-          console.error("Failed to join the room", response?.message);
+    async function catchup(afterId) {
+      try {
+        if (!afterId) {
+          const data = await roomsApi.messages(selectedRoomId, { limit: 30 });
+          if (selectedRoomId !== currentSelectedRoomId.current) {
+            return;
+          }
+          setMessages((current) => mergeMessages(current, data.messages));
+          return;
         }
+
+        while (true) {
+          const data = await roomsApi.messages(selectedRoomId, {
+            after: afterId,
+            limit: 30,
+          });
+          if (selectedRoomId !== currentSelectedRoomId.current) {
+            return;
+          }
+          setMessages((current) => mergeMessages(current, data.messages));
+          if (!data.hasMore) {
+            return;
+          }
+          afterId = data.messages[data.messages.length - 1].id;
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function joinRoom(onJoined) {
+      socket.emit("joinRoom", selectedRoomId, (response) => {
+        if (!response?.ok) {
+          console.error("Failed to join the room", response?.message);
+          return;
+        }
+        onJoined?.();
       });
+    }
+    function handleReconnect() {
+      const lastId = messagesRef.current.findLast(
+        (m) => typeof m.id === "number",
+      )?.id;
+      joinRoom(() => catchup(lastId));
     }
     if (socket.connected) {
       joinRoom();
     }
+    socket.on("connect", handleReconnect);
+
     function cleanup() {
-      socket.off("connect", joinRoom);
+      socket.off("connect", handleReconnect);
     }
-    socket.on("connect", joinRoom);
     return cleanup;
   }, [selectedRoomId, socket]);
 
@@ -479,6 +528,10 @@ function ChatPage() {
     setSelectedRoomId(roomId);
     setUnreadCounts((prev) => ({ ...prev, [roomId]: 0 }));
   }
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   return (
     <ChatLayout
