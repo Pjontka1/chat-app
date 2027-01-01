@@ -2,7 +2,7 @@
 
 Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL and React.
 
-> **Status:** work in progress. Backend foundation, database schema, authentication, the rooms REST API, the React UI, the Socket.IO server, the Socket.IO client, Day 8 security (Zod on sockets, Helmet, rate limiting), cursor-based pagination of message history, typing indicator, online users and unread counters are done. Users can log in, browse rooms, scroll back through the full history, send or receive live messages, see who is online and who is typing, and get unread counters for other rooms. Spam is limited and invalid socket payloads are rejected without crashing the server.
+> **Status:** work in progress. Backend foundation, database schema, authentication, the rooms REST API, the React UI, the Socket.IO server, the Socket.IO client, Day 8 security (Zod on sockets, Helmet, rate limiting), cursor-based pagination of message history, typing indicator, online users, unread counters, reconnect handling and optimistic UI are done. Users can log in, browse rooms, scroll back through the full history, send or receive live messages, see who is online and who is typing, and get unread counters for other rooms. The chat shows its connection status, catches up after a reconnect and displays sent messages immediately. Spam is limited and invalid socket payloads are rejected without crashing the server.
 
 ## Roadmap
 
@@ -16,7 +16,7 @@ Real-time chat application built with Node.js, Express, Socket.IO, PostgreSQL an
 - [x] Security and validation (Zod, rate limiting, Helmet)
 - [x] Cursor-based pagination of message history
 - [x] Typing indicator, online users, unread counters
-- [ ] Reconnect handling and optimistic UI
+- [x] Reconnect handling and optimistic UI
 - [ ] Tests, linting, seed data
 - [ ] Deployment
 
@@ -80,12 +80,13 @@ client/
       client.js            # single Socket.IO client, withCredentials, autoConnect off
     context/
       AuthContext.jsx      # session state, hydration via /auth/me, useAuth
-      SocketContext.jsx    # connect after login, disconnect after logout, useSocket
+      SocketContext.jsx    # connect after login, disconnect after logout, connection status
     components/
       ProtectedRoute.jsx   # redirects guests to /login
       GuestRoute.jsx       # redirects authenticated users to /
       headers/
         Header.jsx         # chat header and logout
+        ConnectionStatus.jsx
       layout/
         ChatLayout.jsx     # header, sidebar and main panel slots
       rooms/
@@ -223,17 +224,17 @@ Vite only exposes variables prefixed with `VITE_` to the browser bundle.
 
 All `/rooms` endpoints require authentication (the auth cookie) and return `401` without it.
 
-| Method | Endpoint              | Auth | Description                                                                                                                                                                                                                                       |
-| ------ | --------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/health`             | no   | Checks the server and the database connection. Returns `200` when the database is reachable, `503` otherwise.                                                                                                                                     |
-| POST   | `/auth/register`      | no   | Creates an account. Returns `201` with the user, `400` on invalid data, `409` if username or email is taken. Rate limited by IP.                                                                                                                  |
-| POST   | `/auth/login`         | no   | Logs in with username or email plus password. Sets the auth cookie. Returns `200` with the user, `400` on invalid data, `401` on wrong credentials. Rate limited by IP.                                                                           |
-| POST   | `/auth/logout`        | no   | Clears the auth cookie. Returns `204`.                                                                                                                                                                                                            |
-| GET    | `/auth/me`            | yes  | Returns the currently logged-in user. Returns `401` without a valid cookie.                                                                                                                                                                       |
-| POST   | `/rooms`              | yes  | Creates a room; the creator becomes its `OWNER`. Returns `201` with the room, `400` on invalid data.                                                                                                                                              |
-| GET    | `/rooms`              | yes  | Returns `200` with `myRooms` (rooms the user belongs to) and `publicRooms` (public rooms the user has not joined yet).                                                                                                                            |
-| POST   | `/rooms/:id/join`     | yes  | Joins a public room as `MEMBER`. Returns `201` with the room, `400` on an invalid id, `404` if the room does not exist, `403` if it is private, `409` if already a member.                                                                        |
-| GET    | `/rooms/:id/messages` | yes  | Returns `200` with a page of messages, oldest first, and `hasMore`. Optional `limit` (1–100, default 30) and `before` (message id). `400` on an invalid id, query or cursor, `404` if the room does not exist, `403` if the user is not a member. |
+| Method | Endpoint              | Auth | Description                                                                                                                                                                                                                                                         |
+| ------ | --------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/health`             | no   | Checks the server and the database connection. Returns `200` when the database is reachable, `503` otherwise.                                                                                                                                                       |
+| POST   | `/auth/register`      | no   | Creates an account. Returns `201` with the user, `400` on invalid data, `409` if username or email is taken. Rate limited by IP.                                                                                                                                    |
+| POST   | `/auth/login`         | no   | Logs in with username or email plus password. Sets the auth cookie. Returns `200` with the user, `400` on invalid data, `401` on wrong credentials. Rate limited by IP.                                                                                             |
+| POST   | `/auth/logout`        | no   | Clears the auth cookie. Returns `204`.                                                                                                                                                                                                                              |
+| GET    | `/auth/me`            | yes  | Returns the currently logged-in user. Returns `401` without a valid cookie.                                                                                                                                                                                         |
+| POST   | `/rooms`              | yes  | Creates a room; the creator becomes its `OWNER`. Returns `201` with the room, `400` on invalid data.                                                                                                                                                                |
+| GET    | `/rooms`              | yes  | Returns `200` with `myRooms` (rooms the user belongs to) and `publicRooms` (public rooms the user has not joined yet).                                                                                                                                              |
+| POST   | `/rooms/:id/join`     | yes  | Joins a public room as `MEMBER`. Returns `201` with the room, `400` on an invalid id, `404` if the room does not exist, `403` if it is private, `409` if already a member.                                                                                          |
+| GET    | `/rooms/:id/messages` | yes  | Returns `200` with a page of messages, oldest first, and `hasMore`. Optional `limit` (1–100, default 30) and either `before` or `after` (message id). `400` on an invalid id, query or cursor, `404` if the room does not exist, `403` if the user is not a member. |
 
 Any unknown route returns `404`, malformed JSON in a request body returns `400`, and unexpected server errors return `500` with a generic message. Too many login or register attempts from the same IP return `429` with `{ "message": "Too many requests, try again in 15 minutes" }`.
 
@@ -250,17 +251,20 @@ Any unknown route returns `404`, malformed JSON in a request body returns `400`,
 { "name": "General", "isPrivate": false }
 ```
 
-### Message history pagination
+### Message history pagination and catch-up
 
 ```
 GET /rooms/1/messages                      # newest 30 messages
 GET /rooms/1/messages?limit=50             # newest 50 messages
 GET /rooms/1/messages?before=120&limit=30  # 30 messages older than message 120
+GET /rooms/1/messages?after=150&limit=30   # 30 messages newer than message 150
 ```
 
 - `before` is the id of the oldest message the client already has. That message is not returned again.
 - The cursor must belong to the requested room, otherwise the response is `400`.
-- `hasMore` is `true` when older messages exist.
+- `after` returns messages newer than the given id, oldest first.
+- Sending `before` and `after` together is a `400`.
+- `hasMore` is `true` when more messages exist in the requested direction: newer with `after`, older otherwise.
 
 ### Response shapes
 
@@ -303,7 +307,7 @@ Every error response has a `message`. Validation and conflict errors also includ
 1. `POST /rooms` creates the room and the creator's `OWNER` membership in a single nested write, so both rows are saved in one transaction.
 2. `GET /rooms` runs two independent queries in parallel (`Promise.all`): rooms where the user has a membership, and public rooms where the user has none. Private rooms of other users never appear in either list.
 3. `POST /rooms/:id/join` validates the id, then checks in order: the room exists (`404`), it is public (`403`), the user is not already a member (`409`). Only then is the membership created.
-4. `GET /rooms/:id/messages` validates the params and query, checks that the room exists (`404`) and that the user is a member (`403`), checks the cursor if there is one (`400`), then returns one page of messages.
+4. `GET /rooms/:id/messages` validates the params and query, checks that the room exists (`404`) and that the user is a member (`403`), checks the `before` or `after` cursor if there is one (`400`), then returns one page of messages.
 
 ### Chat UI
 
@@ -312,12 +316,14 @@ After login, `/` shows a sidebar and a message panel:
 - **My rooms** lists rooms the user already belongs to. Selecting one loads the latest 30 messages from `GET /rooms/:id/messages` and joins the Socket.IO room.
 - **Public rooms** lists public rooms the user has not joined. **Join** calls `POST /rooms/:id/join`, then reloads both lists and opens the room. A `409` (already a member) is treated as success: the lists refresh and the room opens.
 - **Create room** posts `{ name, isPrivate }`. On success the form is cleared, the lists are reloaded and the new room is selected.
-- The composer sends `{ roomId, content }` with `sendMessage`. An empty or whitespace-only message is not sent. The field clears only after a successful ack.
-- Incoming `newMessage` events are appended if they belong to the open room and that `id` is not already on the list.
+- The composer sends `{ roomId, content }` with `sendMessage`. The message appears at once as `Sending...`, the field clears and keeps focus. An empty message is not sent.
+- A saved message is marked `Sent`. An error or no ack within 10 seconds marks it `Failed` and shows **Retry**.
+- The header shows `Connecting...`, `Connected` or `Disconnected`.
+- Loading older messages, and failures while loading, joining or syncing, are shown in the UI.
+- Incoming `newMessage` events are merged into the open room's list without duplicate ids.
 - **Online users** lists everyone who has at least one open connection.
 - While someone else types in the open room, `... is typing...` appears above the composer.
 - A badge next to a room in **My rooms** counts new messages from others while that room is not open. Opening the room clears it.
-- The message input gets focus back after a message is sent.
 - The message list scrolls to the latest message after the first page loads and after a new message arrives.
 - Scrolling near the top loads the next 30 older messages until `hasMore` is `false`. The view stays on the same message.
 - If a message author was deleted, the UI shows `Unknown`.
@@ -343,18 +349,18 @@ A missing or invalid token rejects the connection. There is no JSON `401` on thi
 
 ### Events
 
-| Direction        | Event            | Payload                        | Result                                                                           |
-| ---------------- | ---------------- | ------------------------------ | -------------------------------------------------------------------------------- |
-| client → server  | `joinRoom`       | `roomId`                       | Ack `{ ok: true }` after `socket.join("room:<id>")`, or `{ ok: false, message }` |
-| client → server  | `sendMessage`    | `{ roomId, content }`          | Saves the message, then ack `{ ok: true }`, or `{ ok: false, message }`          |
-| server → clients | `newMessage`     | saved message with author      | Sent to every socket in `room:<id>`                                              |
-| client → server  | `typing`         | `roomId`                       | Checks membership, then forwards `typing` to the room                            |
-| client → server  | `stopTyping`     | `roomId`                       | Checks membership, then forwards `stopTyping` to the room                        |
-| server → clients | `typing`         | `{ roomId, userId, username }` | Sent to the room, except the sending socket                                      |
-| server → clients | `stopTyping`     | `{ roomId, userId, username }` | Sent to the room, except the sending socket                                      |
-| client → server  | `getOnlineUsers` | none                           | Ack `{ ok: true, onlineUsers: [{ id, username }] }`                              |
-| server → clients | `userOnline`     | `{ id, username }`             | Sent when a user opens their first connection                                    |
-| server → clients | `userOffline`    | `{ id, username }`             | Sent when a user closes their last connection                                    |
+| Direction        | Event            | Payload                        | Result                                                                                |
+| ---------------- | ---------------- | ------------------------------ | ------------------------------------------------------------------------------------- |
+| client → server  | `joinRoom`       | `roomId`                       | Ack `{ ok: true }` after `socket.join("room:<id>")`, or `{ ok: false, message }`      |
+| client → server  | `sendMessage`    | `{ roomId, content }`          | Saves the message, then ack `{ ok: true, savedMessage }`, or `{ ok: false, message }` |
+| server → clients | `newMessage`     | saved message with author      | Sent to every socket in `room:<id>`                                                   |
+| client → server  | `typing`         | `roomId`                       | Checks membership, then forwards `typing` to the room                                 |
+| client → server  | `stopTyping`     | `roomId`                       | Checks membership, then forwards `stopTyping` to the room                             |
+| server → clients | `typing`         | `{ roomId, userId, username }` | Sent to the room, except the sending socket                                           |
+| server → clients | `stopTyping`     | `{ roomId, userId, username }` | Sent to the room, except the sending socket                                           |
+| client → server  | `getOnlineUsers` | none                           | Ack `{ ok: true, onlineUsers: [{ id, username }] }`                                   |
+| server → clients | `userOnline`     | `{ id, username }`             | Sent when a user opens their first connection                                         |
+| server → clients | `userOffline`    | `{ id, username }`             | Sent when a user closes their last connection                                         |
 
 On connection the server joins the socket to the rooms of all the user's memberships, so `newMessage` from every room reaches the client. `joinRoom` is still used for rooms created or joined during the session.
 
@@ -370,7 +376,13 @@ Invalid payloads, a missing membership, a rate-limit hit, or an unexpected handl
 
 `SocketProvider` waits until auth `loading` is `false`. If `user` is set, it calls `socket.connect()`. Otherwise it calls `socket.disconnect()`. Cleanup also disconnects, which matters in React Strict Mode.
 
-When a room is selected, `ChatPage` emits `joinRoom`. If the socket is not connected yet, the same join runs again on the `connect` event. The listener is removed in the effect cleanup.
+When a room is selected, `ChatPage` emits `joinRoom`, and repeats it on every later `connect`. `SocketProvider` keeps the connection status (`connecting`, `connected`, `disconnected`) from `connect`, `disconnect` and `connect_error`.
+
+### Reconnect and catch-up
+
+1. Before rejoining, the client remembers the id of the last saved message of the open room. Temporary ids are skipped.
+2. After a successful `joinRoom` ack it requests `?after=<id>` and repeats until `hasMore` is `false`.
+3. The results are merged by `id` and sorted. The list is not cleared. Unsent messages stay at the bottom.
 
 The open panel ignores `newMessage` from other rooms and duplicate `id`s. A separate listener counts messages from other rooms as unread.
 
@@ -378,7 +390,15 @@ The client sends `typing` at most once every 2 seconds and `stopTyping` after 2 
 
 The online list is fetched with `getOnlineUsers` on every connect, so it is correct after a reload or reconnect. `userOnline` and `userOffline` update it afterwards.
 
-The sender also receives `newMessage`. The UI does not append a second copy from the ack. The ack only reports success or failure: success clears the composer, failure shows `ack.message`.
+### Optimistic messages
+
+A message is added with a temporary id before the server answers. The ack returns `savedMessage`, which replaces the temporary entry. The sender also receives `newMessage`, and deduplication by real id works whichever arrives first.
+
+### Known limitations
+
+- If the server saves a message but the ack is lost, **Retry** creates a duplicate. A `clientId` stored with the message would prevent this.
+- Failed messages are kept only until the user switches rooms or reloads the page.
+- Only the open room catches up after a reconnect. Unread counters miss messages sent during the outage.
 
 ## Security and validation
 
@@ -408,7 +428,7 @@ On the client, message content is rendered as text. React escapes it. The app do
 - Express 5 forwards errors thrown in async route handlers to the error handler automatically, so routes do not need their own `try/catch` unless they handle a specific error.
 - Socket handlers wrap `joinRoom` and `sendMessage` in `try/catch`. Unexpected errors are logged with `console.error`. The client gets a generic ack message (`Error in joining room` or `Error in sending message`) instead of a stack trace.
 - On the client, `apiFetch` turns non-OK responses into `ApiError` with the same `{ message, errors }` shape. `204 No Content` (logout) returns `null` without calling `response.json()`.
-- A failed `sendMessage` ack is stored as `{ message }` and shown next to the composer.
+- A failed or timed out `sendMessage` marks that message as `Failed`, with the error text and a **Retry** button.
 
 ## Database schema
 
@@ -534,7 +554,7 @@ erDiagram
 
 **Rooms state stays on the chat page.** Session data lives in `AuthContext`. Room lists, the selected room and message history are local to `ChatPage` and passed down as props. Child components render UI and report events; they do not call the rooms API themselves.
 
-**REST history plus live sockets.** Opening a room loads the latest page over HTTP, and older pages load on scroll. `newMessage` appends live traffic. History is merged with messages already in state by `id`, so a live message that arrives during loading is not lost or duplicated. The sender waits for the broadcast instead of inserting a local copy from the ack.
+**REST history plus live sockets.** Opening a room loads the latest page over HTTP, and older pages load on scroll. `newMessage` appends live traffic. History is merged with messages already in state by `id`, so a live message that arrives during loading is not lost or duplicated. After a reconnect, the open room is filled in with `after` requests.
 
 **Ignore stale message responses.** Switching rooms quickly can finish the first request after the second. The messages effect sets a `cancelled` flag in its cleanup and writes state only if that request is still current.
 
@@ -558,7 +578,9 @@ erDiagram
 
 **Unread counters live on the client.** They are not stored in the database, so messages sent while a user is logged out are not counted. Persisting them would need a last-read message per room member.
 
-**Composer state stays on the chat page.** The draft, send error and sending flag live in `ChatPage`, the same pattern as the create-room form. The composer only renders the field and reports submit.
+**Composer state stays on the chat page.** The draft and the message list live in `ChatPage`. The composer only renders the field and reports submit.
+
+**Catch-up by message id, after rejoining.** The last known id is read before `joinRoom`, so a live message cannot move it past the gap. The request runs after the ack, so nothing falls between the query and joining the room.
 
 **Socket payloads are validated with Zod.** Express middleware does not see Socket.IO events. `joinRoom` and `sendMessage` parse their own payloads and reject bad types, empty content and messages over 500 characters through the ack.
 
