@@ -137,10 +137,10 @@ roomsRouter.get("/:id/messages", async (req, res) => {
     const error = errorResult.errors;
     throw new HttpError(400, errorMessage, error);
   }
-
   const roomId = result.data.id;
   const userId = req.user.id;
-  const { before, limit = 30 } = resultMessages.data;
+  const { after, before, limit = 30 } = resultMessages.data;
+  const direction = after ? "asc" : "desc";
 
   const room = await prisma.room.findUnique({
     where: {
@@ -154,10 +154,13 @@ roomsRouter.get("/:id/messages", async (req, res) => {
   if ((await findRoomMember(userId, roomId)) === null) {
     throw new HttpError(403, "You are not a member of this room");
   }
-  if (before) {
+
+  const cursorId = before ?? after;
+
+  if (cursorId) {
     const message = await prisma.message.findFirst({
       where: {
-        id: before,
+        id: cursorId,
         roomId: roomId,
       },
       select: { id: true },
@@ -171,15 +174,10 @@ roomsRouter.get("/:id/messages", async (req, res) => {
     where: {
       roomId: roomId,
     },
-    orderBy: [
-      {
-        createdAt: "desc",
-      },
-      { id: "desc" },
-    ],
+    orderBy: [{ createdAt: direction }, { id: direction }],
     take: limit + 1,
-    ...(before && {
-      cursor: { id: before },
+    ...(cursorId && {
+      cursor: { id: cursorId },
       skip: 1,
     }),
     select: {
@@ -198,7 +196,9 @@ roomsRouter.get("/:id/messages", async (req, res) => {
   if (hasMore) {
     messages.pop();
   }
-  messages.reverse();
+  if (!after) {
+    messages.reverse();
+  }
   res.status(200).json({ messages, hasMore });
 });
 

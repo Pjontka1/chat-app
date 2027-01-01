@@ -112,7 +112,9 @@ export function registerRoomHandlers(io, socket) {
         },
       });
       io.to(`room:${numericRoomId}`).emit("newMessage", message);
-      return checkAck(true, ack);
+      if (typeof ack === "function") {
+        return ack({ ok: true, savedMessage: message });
+      }
     } catch (error) {
       console.error(error);
       return checkAck(false, ack, "Error in sending message");

@@ -14,7 +14,7 @@ export async function join(roomId) {
   const data = await apiFetch(`/rooms/${roomId}/join`, { method: "POST" });
   return data.room;
 }
-export async function messages(roomId, { before, limit } = {}) {
+export async function messages(roomId, { before, after, limit } = {}) {
   const params = new URLSearchParams();
 
   if (before !== null && before !== undefined) {
@@ -24,6 +24,9 @@ export async function messages(roomId, { before, limit } = {}) {
     params.set("limit", limit);
   }
 
+  if (after !== null && after !== undefined) {
+    params.set("after", after);
+  }
   const queryString = params.toString();
 
   const url = queryString

@@ -9,3 +9,14 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+.status-sending,
+.status-sent,
+.status-failed {
+  margin-left: 8px;
+  font-size: var(--text-signatures);
+  color: var(--color-signatures);
+}
+
+.status-failed {
+  color: var(--color-error);
+}
