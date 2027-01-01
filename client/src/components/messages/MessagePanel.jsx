@@ -13,8 +13,8 @@ function MessagePanel({
   onSubmit,
   onChange,
   value,
-  isSending,
-  sendError,
+  onRetry,
+
   onLoadOlder,
   typingUsers,
 }) {
@@ -74,7 +74,7 @@ function MessagePanel({
           <li className={styles.sign}>No messages yet</li>
         ) : (
           messages.map((message) => (
-            <MessageItem key={message.id} message={message} />
+            <MessageItem key={message.id} message={message} onRetry={onRetry} />
           ))
         )}
       </ul>
@@ -86,8 +86,6 @@ function MessagePanel({
             onChange={onChange}
             value={value}
             onSubmit={onSubmit}
-            isSending={isSending}
-            sendError={sendError}
           />
         </>
       )}

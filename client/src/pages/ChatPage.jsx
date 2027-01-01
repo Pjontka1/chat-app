@@ -10,14 +10,35 @@ import PublicRoomList from "../components/rooms/PublicRoomList.jsx";
 import ChatLayout from "../components/layout/ChatLayout.jsx";
 import OnlineUsers from "../components/presence/OnlineUsers.jsx";
 import { useSocket } from "../context/SocketContext.jsx";
+
 function mergeMessages(current, incoming) {
   const fresh = incoming.filter((msg) => !current.some((m) => m.id === msg.id));
   const newTable = [...current, ...fresh];
-  newTable.sort(
-    (a, b) => new Date(a.createdAt) - new Date(b.createdAt) || a.id - b.id,
-  );
+  newTable.sort((a, b) => {
+    const isANumber = typeof a.id === "number";
+    const isBNumber = typeof b.id === "number";
+
+    if (!isANumber && !isBNumber) {
+      return 0;
+    } else if (!isANumber) {
+      return 1;
+    } else if (!isBNumber) {
+      return -1;
+    }
+    return new Date(a.createdAt) - new Date(b.createdAt) || a.id - b.id;
+  });
 
   return newTable;
+}
+function createTempMessage(roomId, content, user) {
+  return {
+    id: `temp-${Date.now()}`,
+    roomId,
+    content,
+    createdAt: new Date().toISOString(),
+    user: { id: user.id, username: user.username },
+    status: "sending",
+  };
 }
 function ChatPage() {
   const auth = useAuth();
@@ -42,8 +63,6 @@ function ChatPage() {
   const [createError, setCreateError] = useState(null);
   const [joiningRoomId, setJoiningRoomId] = useState(null);
   const [joinError, setJoinError] = useState(null);
-  const [sendError, setSendError] = useState(null);
-  const [isSending, setIsSending] = useState(false);
   const [hasMore, setHasMore] = useState(null);
   const { socket } = useSocket();
   const currentSelectedRoomId = useRef(selectedRoomId);
@@ -147,7 +166,6 @@ function ChatPage() {
   // Room change handler
   useEffect(() => {
     function roomChange() {
-      setSendError(null);
       setNewMessage("");
       currentSelectedRoomId.current = selectedRoomId;
     }
@@ -292,14 +310,7 @@ function ChatPage() {
     function handleNewMessage(message) {
       if (message.roomId !== selectedRoomId) {
         return;
-      } else
-        setMessages((current) => {
-          if (current.some((text) => text.id === message.id)) {
-            return current;
-          } else {
-            return [...current, message];
-          }
-        });
+      } else setMessages((current) => mergeMessages(current, [message]));
     }
     function cleanup() {
       socket.off("newMessage", handleNewMessage);
@@ -312,34 +323,16 @@ function ChatPage() {
 
   // Send Message handler
   const handleSendMessage = () => {
-    if (isSending) {
+    const content = newMessage.trim();
+    if (content === "" || selectedRoomId === null) {
       return;
     }
-    if (newMessage.trim() === "") {
-      return;
-    }
-    const roomId = currentSelectedRoomId.current;
-    setSendError(null);
-    setIsSending(true);
+    const temp = createTempMessage(selectedRoomId, content, user);
+
+    setMessages((current) => [...current, temp]);
+    setNewMessage("");
     stopTyping(selectedRoomId);
-    socket.emit(
-      "sendMessage",
-      { roomId: selectedRoomId, content: newMessage },
-      (ack) => {
-        if (ack.ok) {
-          setIsSending(false);
-          if (roomId === currentSelectedRoomId.current) {
-            setNewMessage("");
-            setSendError(null);
-          }
-        } else {
-          setIsSending(false);
-          if (roomId === currentSelectedRoomId.current) {
-            setSendError({ message: ack.message });
-          }
-        }
-      },
-    );
+    deliver(temp);
   };
 
   // Loading older messages
@@ -360,9 +353,13 @@ function ChatPage() {
     if (loadingOlderRef.current) {
       return;
     }
-    loadingOlderRef.current = true;
     const roomId = selectedRoomId;
-    const beforeId = messages[0].id;
+    const beforeId = messages.find((m) => typeof m.id === "number")?.id;
+    if (!beforeId) {
+      return;
+    }
+    loadingOlderRef.current = true;
+
     try {
       const data = await roomsApi.messages(roomId, {
         before: beforeId,
@@ -533,6 +530,50 @@ function ChatPage() {
     messagesRef.current = messages;
   }, [messages]);
 
+  function deliver(temp) {
+    socket
+      .timeout(10000)
+      .emit(
+        "sendMessage",
+        { roomId: temp.roomId, content: temp.content },
+        (err, ack) => {
+          if (temp.roomId !== currentSelectedRoomId.current) {
+            return;
+          }
+          if (err || !ack?.ok || !ack?.savedMessage) {
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === temp.id
+                  ? {
+                      ...msg,
+                      status: "failed",
+                      error: ack?.message || "Failed to send",
+                    }
+                  : msg,
+              ),
+            );
+            return;
+          }
+          setMessages((prev) => {
+            const cleaned = prev.filter(
+              (msg) => msg.id !== temp.id && msg.id !== ack.savedMessage?.id,
+            );
+            return mergeMessages(cleaned, [
+              { ...ack.savedMessage, status: "sent" },
+            ]);
+          });
+        },
+      );
+  }
+  function retry(msg) {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msg.id ? { ...m, status: "sending", error: null } : m,
+      ),
+    );
+    deliver(msg);
+  }
+
   return (
     <ChatLayout
       header={
@@ -585,11 +626,10 @@ function ChatPage() {
             messagesLoading={messagesLoading}
             messagesError={messagesError}
             roomName={room?.name}
+            onRetry={retry}
             onSubmit={handleSendMessage}
             onChange={(e) => handleMessageChange(e.target.value)}
             value={newMessage}
-            isSending={isSending}
-            sendError={sendError}
             onLoadOlder={loadOlderMessages}
             typingUsers={typingUsers}
           />
